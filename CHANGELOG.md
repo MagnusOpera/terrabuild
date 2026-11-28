@@ -5,6 +5,7 @@ All notable changes to Terrabuild are documented in this file.
 ## [Unreleased]
 
 - Redirect retired documentation links to their current pages.
+- Publish Terrabuild 0.209.1 as the Stable documentation.
 
 ## [0.209.1]
 

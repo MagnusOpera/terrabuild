@@ -162,7 +162,7 @@ Rules:
 - Every push to `main` automatically deploys the website. Optional `website-*.*.*` tags can also deploy a specific commit independently of Terrabuild application versions.
 - The workflow may be run manually to publish `main` without creating a documentation version.
 - Website tags do not trigger application releases.
-- The website publishes only Stable and Next. `website/stable.json` pins Stable to an application tag (currently `0.208.0`); promoting Stable requires updating that file. Application releases do not automatically promote documentation.
+- The website publishes only Stable and Next. `website/stable.json` pins Stable to an application tag; promoting Stable requires updating that file. Application releases do not automatically promote documentation.
 - Website builds regenerate the rolling `Next` page from current `Unreleased` entries followed by release sections above the Stable baseline, retaining a subtitle for each section and comparing Stable with the exact commit being built.
 - Production website generation happens in the workflow runner and must not commit generated changes back to `main`.
 - Local `make website` previews the current checkout and generates ignored `What's New` and extension docs. `make website-build` also generates the Stable-only version registry and snapshot. These generated outputs must not be added to Git. Historical snapshots are not retained.
