@@ -230,13 +230,13 @@ type private PipelineStages =
       CascadedGraph: Graph
       FinalGraph: Graph }
 
-let private runPipelineWithCache (cache: Cache.ICache) options =
+let private runPipelineWithCacheAndPlatform platform (cache: Cache.ICache) options =
     DiagnosticsTelemetry.reset true
     let options, config = Configuration.read options
     let fullGraph = GraphPipeline.Node.build options config |> GraphPipeline.Phase.build
     let sourceGraph = GraphPipeline.Selection.build options config fullGraph
     GraphPipeline.EnvironmentSensitivity.validate sourceGraph |> ignore
-    let resolvedGraph = GraphPipeline.Resolve.build options config sourceGraph
+    let resolvedGraph = GraphPipeline.Resolve.buildWithPlatform (fun () -> platform) options config sourceGraph
     let actionGraph = GraphPipeline.Action.build options cache resolvedGraph
     let cascadedGraph = GraphPipeline.Cascade.build actionGraph
     let finalGraph = GraphPipeline.Batch.build options config cascadedGraph
@@ -248,6 +248,9 @@ let private runPipelineWithCache (cache: Cache.ICache) options =
       ActionGraph = actionGraph
       CascadedGraph = cascadedGraph
       FinalGraph = finalGraph }
+
+let private runPipelineWithCache cache options =
+    runPipelineWithCacheAndPlatform None cache options
 
 let private recordedImpactGraph (pipeline: PipelineStages) : Contracts.CommitGraph =
     // Mirror Runner's full-graph upload: selected nodes are resolved, other nodes are not.
@@ -310,6 +313,38 @@ target package { @null fake {} }
         for node in host.ResolvedGraph.Nodes.Values do
             node.CanReuseCache |> shouldEqual true
             node.TargetHash |> should not' (equal baseline.ResolvedGraph.Nodes[node.Id].TargetHash))
+
+[<Test>]
+let ``inferred container platforms reuse a successful build on retry and isolate architectures`` () =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" """
+workspace {}
+target build { artifacts = ~managed }
+target package { artifacts = ~managed depends_on = [ target.build ] }
+extension @shell { image = "example/image" }
+"""
+        writeFile workspace "app/PROJECT" """
+project app { @shell {} @null {} }
+target build { @shell echo { args = "native output" } }
+target package { @null fake {} }
+"""
+        let options =
+            { baseOptions workspace (Set.singleton "package") with
+                Force = false
+                LocalOnly = false
+                Engine = ConfigOptions.Engine.Docker }
+        let baseline = runPipelineWithCacheAndPlatform (Some "linux/amd64") (NoopCache() :> Cache.ICache) options
+        let cached = baseline.ResolvedGraph.Nodes.Values |> Seq.map buildCacheKey |> Seq.toList |> successCache
+        let rerun = runPipelineWithCacheAndPlatform (Some "linux/amd64") cached { options with Retry = true }
+        for node in rerun.ActionGraph.Nodes.Values do
+            node.CanReuseCache |> shouldEqual true
+            node.Action |> shouldEqual RunAction.Restore
+        let containerOperation = baseline.ResolvedGraph.Nodes.Values |> Seq.collect _.Operations |> Seq.find (fun operation -> operation.Image.IsSome)
+        containerOperation.Platform |> shouldEqual (Some "linux/amd64")
+        let arm = runPipelineWithCacheAndPlatform (Some "linux/arm64") cached options
+        for node in arm.ActionGraph.Nodes.Values do
+            node.TargetHash |> should not' (equal baseline.ResolvedGraph.Nodes[node.Id].TargetHash)
+            node.Action |> shouldEqual RunAction.Exec)
 
 [<TestCase("unchanged")>]
 [<TestCase("command")>]

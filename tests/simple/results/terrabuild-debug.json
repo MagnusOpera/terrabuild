@@ -1236,6 +1236,7 @@
           "command": "npx",
           "argumentsHash": "BA603B3D6DD289C6E5386E7756A68C1040B8D66B7F0B7905D430FC5BE76904E7",
           "container": "mcr.microsoft.com/playwright:v1.54.0-noble",
+          "platform": "linux/amd64",
           "forwardedVariableNames": [],
           "injectedEnvironment": []
         }
@@ -1612,7 +1613,7 @@
         {
           "metaCommand": "@playwright test",
           "command": "docker",
-          "argumentsHash": "939309AF61A2A8CFFFEB4896E333E0CC46950259EC16EA743E2FB195EAD34ACC",
+          "argumentsHash": "2E889D29298F07B584741E7ED55EE9EBD2A84F8CAB00FCC139A1C9C397E00030",
           "container": "mcr.microsoft.com/playwright:v1.54.0-noble",
           "exitCode": 0
         }

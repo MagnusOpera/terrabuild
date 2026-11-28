@@ -113,7 +113,16 @@ The result also declares platform sensitivity for the returned operations:
 
 Use `None` for a dispatch handler that forwards arbitrary commands. Declare `Some Portable` when the command’s outputs and cached result are valid across execution platforms.
 
-For host commands, Terrabuild uses the host platform. For container commands, it uses the configured container platform. If the platform is unknown, Terrabuild executes affected targets without reusing or publishing cache entries.
+For host commands, Terrabuild uses the host platform. For container commands, it uses the configured container platform, or infers the default from the Docker or Podman engine and pins execution to that platform. Docker’s `DOCKER_DEFAULT_PLATFORM` override takes precedence over engine detection. If the platform is unknown, Terrabuild executes affected targets without reusing or publishing cache entries.
+
+The effective platform contributes to the target hash for sensitive commands and
+commands whose sensitivity is unknown. Equal effective container platforms can
+reuse artifacts across different hosts when the remaining inputs match; changing
+the effective OS or architecture changes the hash. Platform-hash changes on an
+upgrade may require one cache-warming build. An unchanged successful rerun,
+including `--retry`, can then reuse the result. See
+[execution platform and cache hashes](../getting-started/caching#execution-platform)
+for examples, platform selection, and unknown-platform behavior.
 
 ## Descriptor flags
 

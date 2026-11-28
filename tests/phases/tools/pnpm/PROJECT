@@ -4,5 +4,5 @@ project pnpm {
 
 target dist {
   phase = phase.toolchains
-  @shell docker { args = "build --tag terrabuild-test-pnpm:${terrabuild.version} ." }
+  @shell docker { args = "build --platform linux/amd64 --tag terrabuild-test-pnpm:${terrabuild.version} ." }
 }

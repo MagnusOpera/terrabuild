@@ -125,9 +125,63 @@ Use this for work whose purpose is the action itself rather than a reusable resu
 
 ## Execution platform
 
-Extensions can declare that a command produces portable artifacts. Other commands include the effective execution OS and architecture in their cache keys. Host commands use the host platform. Container commands use their configured `platform`, so two hosts running the same pinned container platform can share artifacts.
+For commands with sensitive or unknown platform sensitivity, Terrabuild includes
+execution OS and CPU architecture in the task’s **target hash**. Host and
+container execution have separate identities, even when their OS and architecture
+match. The platform fingerprint is combined with the other command inputs;
+dependent tasks inherit it through dependency hashes.
 
-Terrabuild skips cache reuse and publication for a platform-sensitive command when its execution platform is unknown, such as an unpinned container. Targets that consume its outputs also execute. When the platform is known, those targets inherit the distinction through their dependency hashes. See [CommandResult](../extensibility/types#commandresult) for the extension contract.
+For example, the additional hash inputs for platform-sensitive commands include:
+
+| Execution | Platform hash input |
+| --- | --- |
+| Host, Linux AMD64 | `execution-platform:v1:host:linux/amd64` |
+| Container, Linux AMD64 | `execution-platform:v1:container:linux/amd64` |
+| Container, Linux ARM64 | `execution-platform:v1:container:linux/arm64` |
+
+Two hosts running the same pinned container platform can share cached artifacts
+when all other cache inputs match. Changing from `linux/amd64` to `linux/arm64`
+produces a different hash and requires a separate build.
+
+### How the platform is selected
+
+- Host commands use the host OS and architecture.
+- Container commands use the extension’s explicit `platform` setting when present.
+- When `platform` is omitted, Docker’s `DOCKER_DEFAULT_PLATFORM` override takes
+  precedence; otherwise Terrabuild queries the selected Docker or Podman engine.
+  It pins execution to the inferred platform so execution and hashing agree.
+- Commands declared `Some Portable` omit the additional platform fingerprint.
+  Their other cache inputs, including resolved commands and configured container
+  settings, still apply.
+
+Existing workspaces can therefore reuse cached builds without adding explicit
+platform declarations. An explicit container platform is useful when developers
+on different host architectures should run and share artifacts for the same
+container architecture. See [CommandResult](../extensibility/types#commandresult)
+for platform-sensitivity declarations.
+
+### Upgrades and repeated runs
+
+An upgrade that introduces or changes a platform hash input can cause a
+**one-time cache miss**. The first successful build populates the new key.
+Subsequent unchanged runs on the same effective platform reuse that key,
+including successful tasks when `--retry` is supplied. Targets configured with
+`build = ~always` and runs using `--force` still execute as requested.
+
+The 0.209 regression treated omitted container platforms as unknown and disabled
+both cache reads and publication for affected tasks and their consumers. That
+caused repeated rebuilds on the same commit. Inferring the engine platform fixes
+that behavior while retaining separate hashes for different execution platforms.
+
+If platform detection fails, Terrabuild continues conservatively: it executes
+affected targets without reading or publishing their cached artifacts. Its action
+reason is `execution-platform-unknown`. Check engine connectivity, the Docker
+default-platform override, or configure `platform` explicitly.
+
+Use `terrabuild explain build --environment staging` to inspect resolved
+platforms, cache keys, and action reasons without running the tasks. Compare the
+same target across runs: unchanged inputs and effective platforms should produce
+the same cache key.
 
 ## Cache invalidation
 

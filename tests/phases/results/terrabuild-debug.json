@@ -33,11 +33,11 @@
       "dependencies": [
         {
           "id": "workspace/path#tools/pnpm",
-          "hash": "818128CC8B2E6AD6497FAAB384855D93B977910C57791A406145ED6C6F0DFFA2"
+          "hash": "9C1A40283D6D43405983C37196DA117BADC2A4B058FA2EACB3449F2428CDEF61"
         }
       ],
-      "dependenciesHash": "D2463C57DA385086EC7DC85D3EDE02DD4B9010AA1A5ACFEF5D205C5ED70DCB71",
-      "projectHash": "EAAA0DB1D778E785CCFF8FBE5462CA7BC22A7A2D8E82C77633B83A5BCBF02B13"
+      "dependenciesHash": "F0C316714261A98E594B4B612177CFEEC66BCCB7501DF826C9C41C1D46BA904C",
+      "projectHash": "74C7177D9CD447153FA8A28FE99F4F0D9DDFE4C6D95113B629342D8E9F5AE7F4"
     },
     {
       "id": "workspace/path#tools/pnpm",
@@ -50,14 +50,14 @@
         },
         {
           "path": "tools/pnpm/PROJECT",
-          "hash": "AB45605D20D5D0473539DB7886C50DC6B2CBD6AE22595ECEC285F9955E48F433"
+          "hash": "D1962FB955A10340EFE4840842D25843A6A4BE043004FBE89FFE6C73140D82B8"
         }
       ],
-      "fileContentHash": "DA0CACCD7214C9DBBB0FEFA13A285FB75CAF81AC7831ACF5D435558F6120C988",
+      "fileContentHash": "61570F7EF2DC8613247D9503D1390252A1C4D3AEEA26073D52B401A93E44D899",
       "fileNameHash": "5EDF95FC92958B705A8B8FEC96903954ED515F2859E005C81FC1E5C3473B5BEF",
       "dependencies": [],
       "dependenciesHash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
-      "projectHash": "818128CC8B2E6AD6497FAAB384855D93B977910C57791A406145ED6C6F0DFFA2"
+      "projectHash": "9C1A40283D6D43405983C37196DA117BADC2A4B058FA2EACB3449F2428CDEF61"
     }
   ],
   "nodes": [
@@ -96,7 +96,8 @@
           "metaCommand": "@pnpm build",
           "command": "pnpm",
           "argumentsHash": "7DAB62A80E8A94EB54EFB8397A76E8D8FE0B44E8D9D7F4581D3E7A9D32F21D5A",
-          "container": "terrabuild-test-pnpm:818128CC8B2E6AD6497FAAB384855D93B977910C57791A406145ED6C6F0DFFA2",
+          "container": "terrabuild-test-pnpm:9C1A40283D6D43405983C37196DA117BADC2A4B058FA2EACB3449F2428CDEF61",
+          "platform": "linux/amd64",
           "forwardedVariableNames": [],
           "injectedEnvironment": []
         }
@@ -104,14 +105,14 @@
       "fingerprint": {
         "declaredTargetHash": "C3E626895B846F0A8C1051C1D42227F4769968C9B502625B7E530DF5BDEB0CA8",
         "operationHashes": [
-          "9AB67524F10720372FC32F1EAA038667EEDC2A65C227C52439B37C0F77B3D03E"
+          "<hash>"
         ],
         "dependencyTargetHashes": [],
         "phaseDependenciesExcludedFromHash": [
           "workspace/path#tools/pnpm:dist"
         ],
-        "targetHash": "6036F861385A9AC409E5031CE85A345CDEAF5345838BFD5317D1B9F7D27825DD",
-        "cacheKey": "EAAA0DB1D778E785CCFF8FBE5462CA7BC22A7A2D8E82C77633B83A5BCBF02B13/build/6036F861385A9AC409E5031CE85A345CDEAF5345838BFD5317D1B9F7D27825DD"
+        "targetHash": "<hash>",
+        "cacheKey": "74C7177D9CD447153FA8A28FE99F4F0D9DDFE4C6D95113B629342D8E9F5AE7F4/build/<hash>"
       }
     },
     {
@@ -138,7 +139,7 @@
       "evaluationInputs": [
         {
           "name": "terrabuild.version",
-          "valueHash": "9B07FA1BF2DEA482D359ECE6E16FB42628D7C69F1D561DA0BF2A23D00CF1D249"
+          "valueHash": "9F5DAF70DBC30B04D5957262FC9E0A35007CB0A5D7783E6C7C033F5EE82FE1E1"
         }
       ],
       "environmentSensitiveInputs": [],
@@ -147,20 +148,20 @@
         {
           "metaCommand": "@shell docker",
           "command": "docker",
-          "argumentsHash": "90C92558E64C022CB755E6BEBB22DE841C95A093B2C82D92B72675C0AFF80E6C",
+          "argumentsHash": "ABC57091934FFA3B498A7437C8639BB18670D5284D1569EBAAEAA49304329627",
           "forwardedVariableNames": [],
           "injectedEnvironment": []
         }
       ],
       "fingerprint": {
-        "declaredTargetHash": "9795CC08369BD9534FB2FD8EBE316A7622CE398ABCAEB041D8E72365190A5B54",
+        "declaredTargetHash": "AF1D710E758C6F6AE1342482CD41356CF55D5A8A39867DAE29B52A02D01803AE",
         "operationHashes": [
-          "0DDF25D5190A07FE41EB94D6E23997BDD9570DBFAD1C2F7DB0F950231B27F9C1"
+          "<hash>"
         ],
         "dependencyTargetHashes": [],
         "phaseDependenciesExcludedFromHash": [],
-        "targetHash": "64E7713F983C9203C1C29FC500EB824282FE24145F5C3050B1931E09B5AC44DD",
-        "cacheKey": "818128CC8B2E6AD6497FAAB384855D93B977910C57791A406145ED6C6F0DFFA2/dist/64E7713F983C9203C1C29FC500EB824282FE24145F5C3050B1931E09B5AC44DD"
+        "targetHash": "<hash>",
+        "cacheKey": "9C1A40283D6D43405983C37196DA117BADC2A4B058FA2EACB3449F2428CDEF61/dist/<hash>"
       }
     }
   ],
@@ -193,8 +194,8 @@
         {
           "metaCommand": "@pnpm build",
           "command": "docker",
-          "argumentsHash": "8B39EBF5A278B7830421F9BD94BFB2E2187908E1B959A76EE6CA98C104C65517",
-          "container": "terrabuild-test-pnpm:818128CC8B2E6AD6497FAAB384855D93B977910C57791A406145ED6C6F0DFFA2",
+          "argumentsHash": "9214CBE53D365BAC7AAAF26A6E758ACD3581E424BAF443B9D5971E2EF5A2366C",
+          "container": "terrabuild-test-pnpm:9C1A40283D6D43405983C37196DA117BADC2A4B058FA2EACB3449F2428CDEF61",
           "exitCode": 0
         }
       ]
@@ -214,7 +215,7 @@
         {
           "metaCommand": "@shell docker",
           "command": "docker",
-          "argumentsHash": "90C92558E64C022CB755E6BEBB22DE841C95A093B2C82D92B72675C0AFF80E6C",
+          "argumentsHash": "ABC57091934FFA3B498A7437C8639BB18670D5284D1569EBAAEAA49304329627",
           "exitCode": 0
         }
       ]

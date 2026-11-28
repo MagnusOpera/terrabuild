@@ -17,7 +17,8 @@ let private resolveCacheability extensionName command script =
         | Terrabuild.ScriptingContracts.Cacheability.External -> ArtifactMode.External
     | _ -> raiseInvalidArg $"Failed to get cacheability for command {extensionName} {command}"
 
-let internal resolveTargetOperations
+let internal resolveTargetOperationsWithPlatform
+    (defaultContainerPlatform: unit -> string option)
     (options: ConfigOptions.Options)
     (projectConfig: Configuration.Project)
     (targetConfig: Configuration.Target)
@@ -60,12 +61,18 @@ let internal resolveTargetOperations
             Preservation = executionResult.PreserveProvenance; Origin = step.Script.ProvenanceOrigin
             ScriptIdentity = step.Script.Identity; ContractFingerprint = step.Script.ContractFingerprint }
 
+        let platform =
+            match options.Engine, step.Image, step.Platform, executionResult.PlatformSensitivity with
+            | (ConfigOptions.Engine.Docker | ConfigOptions.Engine.Podman), Some _, None, sensitivity
+                when sensitivity <> Some Terrabuild.ScriptingContracts.PlatformSensitivity.Portable ->
+                    defaultContainerPlatform ()
+            | _ -> step.Platform
         let cachePlatform =
-            resolveOperationPlatform hostPlatform options.Engine step.Image step.Platform executionResult.PlatformSensitivity
+            resolveOperationPlatform hostPlatform options.Engine step.Image platform executionResult.PlatformSensitivity
         for shellOperation in executionResult.Operations do
             operations.Add {
                 ContaineredShellOperation.Image = step.Image
-                ContaineredShellOperation.Platform = step.Platform
+                ContaineredShellOperation.Platform = platform
                 ContaineredShellOperation.CachePlatform = cachePlatform
                 ContaineredShellOperation.Cpus = step.Cpus
                 ContaineredShellOperation.Variables = step.ContainerVariables
@@ -80,7 +87,10 @@ let internal resolveTargetOperations
     let plan: Contracts.ProvenancePlan = { Transformations = List.ofSeq transformations }
     cacheability, batchable, operations |> List.ofSeq, plan
 
-let build (options: ConfigOptions.Options) (configuration: Configuration.Workspace) (graph: Graph) =
+let internal resolveTargetOperations (options: ConfigOptions.Options) projectConfig targetConfig contextHash batchContext =
+    resolveTargetOperationsWithPlatform (ContainerPlatform.resolver options.Engine) options projectConfig targetConfig contextHash batchContext
+
+let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.Options) (configuration: Configuration.Workspace) (graph: Graph) =
     let allNodes = Dictionary<string, Node>()
     let processedNodes = Dictionary<string, bool>()
 
@@ -94,7 +104,7 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
                 resolveNode childId
 
             let cachable, batchable, ops, declaration =
-                resolveTargetOperations options projectConfig targetConfig projectConfig.Hash None
+                resolveTargetOperationsWithPlatform defaultContainerPlatform options projectConfig targetConfig projectConfig.Hash None
 
             let contentDependencies = sourceNode.Dependencies - sourceNode.PhaseDependencies
             let canReuseCache =
@@ -146,3 +156,6 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
 
     { graph with
         Graph.Nodes = allNodes |> Map.ofDict }
+
+let build (options: ConfigOptions.Options) configuration graph =
+    buildWithPlatform (ContainerPlatform.resolver options.Engine) options configuration graph

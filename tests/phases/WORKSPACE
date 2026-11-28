@@ -14,4 +14,5 @@ target build {
 
 extension @pnpm {
   image = "terrabuild-test-pnpm:${project.pnpm.version}"
+  platform = "linux/amd64"
 }
