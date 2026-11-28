@@ -53,10 +53,10 @@ receives Terrabuild data.
 
 Link the repository in Insights. Complete your account identity setup and save
 the Recovery Kit when prompted. In workspace **Security**, unlock your artifact
-identity and choose **Initialize workspace key** as the workspace Owner.
+identity and choose **Initialize sharing** as the workspace Owner.
 
 Other users complete their own account setup. A decrypting Owner or Admin opens
-**Security** and selects **Grant workspace access** beside the user's account.
+**Security** and selects **Grant access** beside the user's account.
 The grant applies on every machine using that account identity. Replacement
 identities can receive existing workspace roots through the same page.
 
@@ -77,16 +77,30 @@ and selects **Create CI token**. Choose a name and whether the job may publish.
 The browser generates the token locally, proves possession of its derived
 wrapping and signing keys, registers it, and grants workspace access.
 
-Copy the token directly into the CI provider's secret store as `TERRABUILD_TOKEN`.
-It is displayed once. Save it before dismissing the panel. Jobs that only restore
-artifacts should leave publishing permission disabled.
+Use Terrabuild **0.209.1 or later**. Copy the token directly into the CI provider's
+secret store as `TERRABUILD_TOKEN`. Wait for **Workspace access granted**, confirm
+**I saved this token in my CI secret store**, and finish setup. The secret cannot
+be retrieved later. If the page says a token is waiting to be saved, use
+**Resume setup** to finish. Jobs that only restore artifacts should leave
+publishing permission disabled.
+
+`TERRABUILD_TOKEN` is the only Insights secret required by CI. Remove legacy
+`TERRABUILD_MASTER_KEY` configuration and replace old server-issued tokens with
+new tokens created in Insights. A personal Recovery Kit is for human identities
+and is not a CI secret. The new protocol repopulates the remote cache.
 
 Issue a different token for each Insights origin and workspace. Insights receives
 a derived authentication credential and public keys. The raw token can derive
 the private keys, so anyone who obtains it can use that CI identity.
 
-A revoked token stops authenticating immediately. Previously signed artifact
-URLs can work until they expire, and revocation cannot remove keys or files
+Owners and Admins can list and revoke workspace tokens, but cannot retrieve
+their secrets. A token also depends on its creator retaining active workspace
+membership as an Owner, Admin, or Contributor. Removing or suspending the creator,
+or changing their role to Viewer, stops the token from working.
+
+A revoked token is denied on its next API request. Artifacts accepted before
+revocation remain eligible for restore by currently authorized readers. Previously
+signed artifact URLs can work until they expire, and revocation cannot remove keys or files
 already copied. A decrypting administrator can rotate the workspace key from
 **Security**. If every holder loses the root, the Owner can reset it there and
 rebuild the remote cache. Anyone holding a workspace root can decrypt every
@@ -131,7 +145,9 @@ records.
 
 ## CI example
 
-Only the login step needs the CI secret.
+Install Terrabuild 0.209.1 or later before these GitHub Actions steps. Only the
+login step needs the CI secret; repeat login in each job that uses Insights.
+The workspace ID must match both `WORKSPACE` and the token's workspace.
 
 ```yaml
 - name: Connect Terrabuild to Insights
@@ -147,6 +163,22 @@ Only the login step needs the CI secret.
   if: always()
   run: terrabuild logout --space "<workspace-id>"
 ```
+
+On GitHub Actions, an environment secret overrides a repository or organization
+secret with the same name. When replacing an organization token, update or remove
+any older `TERRABUILD_TOKEN` at those narrower scopes. See
+[GitHub's secret precedence rules](https://docs.github.com/en/actions/reference/security/secrets#naming-your-secrets).
+
+Production Insights uses `https://api.magnusopera.io/terrabuild` by default. For a
+token issued by staging Insights, set
+`TERRABUILD_API_URL=https://api-staging.magnusopera.io/terrabuild` at job scope so
+login and every subsequent command use the same origin. Production and staging
+tokens are not interchangeable.
+
+On GitHub Actions, Terrabuild uses a private credential directory under
+`RUNNER_TEMP`. Other CI providers must set `TERRABUILD_CI_CREDENTIAL_DIR` to an
+absolute, private directory unique to the job, shared across its steps. Log out
+and remove that directory during teardown, including after failures.
 
 Use `--local-only` for a run that must neither report to Insights nor read or
 write the managed cache. Local caching remains enabled.

@@ -19,7 +19,7 @@ Use the Terrabuild CLI to run targets, inspect build decisions, compare changes,
 | Reset local caches | [clear](./clear) | Remove selected local cache data. |
 | Reclaim cache space | [prune](./prune) | Remove local cache entries older than an access-age threshold. |
 | Connect shared cache and Insights | [login](./login) | Save an Insights workspace connection on this machine or CI runner. |
-| Restore shared artifacts with a user account | [insights login](./login#download-artifacts-with-an-insights-account) | Sign in for download-only access and import the workspace key. |
+| Sign in with an Insights account | [insights login](./login#sign-in-with-an-insights-account) | Approve browser sign-in and save your account identity in the OS credential store. |
 | Remove a workspace token connection | [logout](./logout) | Delete saved workspace token credentials. |
 | Check the installed binary | [version](./version) | Print the installed Terrabuild version. |
 

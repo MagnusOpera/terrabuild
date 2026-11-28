@@ -101,10 +101,17 @@ The following arguments are supported:
 
 ## Shared cache
 
-If you use a managed shared cache, set `workspace.id` to the workspace identifier and authenticate through the CLI:
+For a managed shared cache, set `workspace.id` to the Insights workspace ID and
+link the repository in Insights. Humans use `terrabuild insights login`.
+
+For CI, an Owner or Admin creates and approves a token in workspace **Security**.
+Store it as the single `TERRABUILD_TOKEN` secret and pass it through stdin:
 
 ```bash
 printf '%s\n' "$TERRABUILD_TOKEN" | terrabuild login --workspace "<workspace-id>"
 ```
+
+No master key is required. See [Connect Insights](../getting-started/insights.md)
+for provisioning, permissions, and CI teardown.
 
 Use `--local-only` when you want to ignore the shared cache for a run.
