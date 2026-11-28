@@ -4,7 +4,26 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.209.1]
+
 - Include native runtime libraries in portable .NET release archives.
+- Set up artifact identities and CI tokens in Insights, and unlock CLI access through browser sign-in.
+- Share encrypted Insights artifacts through account sign-in or a single workspace CI token.
+- Use stable libsodium for Insights artifact sharing.
+- Automatically update the website on every push to main while keeping Stable documentation pinned.
+- Use v-prefixed application release tags and validate their format during release preparation.
+- Simplify documentation to Stable (0.208.0) and Next, with all newer changes shown in Next.
+- Upgrade extension scripting to FScript 0.95.2 and FScript.Extensibility 3.0.0, including generic JSON decoding.
+- Preview the website locally without rebuilding docs from older releases.
+- Suppress known .NET 11 nullability warnings when generating older website docs.
+- Update pnpm and refresh compatible dependencies for the Terrabuild UI and website.
+- Clean up compiler warnings when building with .NET 11.
+- Reuse platform-sensitive artifacts only for matching execution platforms, and let extensions declare portable outputs.
+- Restore shared artifacts with download-only Insights sign-in and protect workstation credentials with the OS credential store.
+- Add Insights user sign-in.
+- List Next first in the docs selector and default to the latest stable release for first-time visitors.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/0.208.0...v0.209.1
 
 ## [0.209.1-next]
 
