@@ -10,9 +10,9 @@ The keywords **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are normative.
 
 ## 1. Exported Functions
 
-1. Extension entrypoints **MUST** be declared with `export let`.
+1. Extension entrypoints **MUST** be declared with `[<export>]` or `[<export(staticData)>]` on a top-level `let`.
 2. Only exported functions are considered extension entrypoints.
-3. Descriptor entries **MUST** reference exported function names only.
+3. Export metadata **MUST** be a static list of `Protocol.ExportFlag` values when present.
 4. Legacy compiled F# extension scripts such as `.fsx` **MUST NOT** be used.
 
 ## 2. Function Signature Contract
@@ -28,7 +28,8 @@ For every exported extension function:
 Example:
 
 ```fsharp
-export let dispatch (context: {| Command: string |}) (variables: string map option) (args: string option) =
+[<export>]
+let dispatch (context: {| Command: string |}) (variables: string map option) (args: string option) =
   ...
 ```
 
@@ -69,7 +70,8 @@ type ActionContext =
 Partial annotation is valid and preferred when only a subset is needed:
 
 ```fsharp
-export let dispatch (context: {| Command: string |}) ...
+[<export>]
+let dispatch (context: {| Command: string |}) ...
 ```
 
 4. FScript filesystem externs are sandboxed to the workspace root directory.
@@ -84,15 +86,18 @@ Examples in this document follow parser-safe FScript layout:
 2. If list items start on the next line, `[` **MUST** be on its own line.
 3. Multiline record/map/list entries **SHOULD** align at a consistent indentation level.
 
-## 5. Descriptor Contract
+## 5. Export Metadata Contract
 
-The script descriptor **MUST** be a map from function name to flag list.
-Flags **MUST** be discriminated union cases (not strings).
+Flags **MUST** be attached directly to the exported function: `[<export([Dispatch; Cache Never])>]`. Bare `[<export>]` supplies no flags. Metadata **MUST** contain static data; executable expressions and value references are rejected by FScript. Flags **MUST** be cases of `Protocol.ExportFlag`, with cache payloads from `Protocol.Cacheability`. Hosts register these ordinary script-visible types but do not register an expected metadata type.
+
+Terrabuild reads `loaded.Exports`, validates function signatures and metadata, rejects duplicate flags and multiple cache policies, and permits at most one `Dispatch` and one `Default` function per extension. The script's final value has no protocol meaning. Documentation generation inspects the same export metadata and inferred signatures without executing scripts.
 
 Canonical form:
 
 ```fsharp
-{ [nameof dispatch] = [Dispatch; Cache Never] }
+[<export([Cache Remote])>]
+let build (context: Protocol.ActionContext) =
+    ...
 ```
 
 Supported flags:
@@ -101,7 +106,7 @@ Supported flags:
 - `Default`
 - cacheability: `Cache Never`, `Cache Local`, `Cache External`, `Cache Remote`
 
-Preservation is a discriminated-union **command output**, not a descriptor flag.
+Preservation is a discriminated-union **command output**, not an export flag.
 `ProvenanceEffect` has three cases: `Preserved`, `Broken`, and `Unaffected`.
 Every command **MUST** return `PreserveProvenance = Preserved`, `Broken`, or
 `Unaffected`. Missing fields, booleans, and option values **MUST** be rejected.
@@ -219,11 +224,13 @@ Terrabuild's embedded extensions use the shared protocol and helper modules in `
 import "_helpers.fss" as Helpers
 
 // Optional metadata entrypoint (flagged "default")
-export let defaults (context: Protocol.ExtensionContext) : Protocol.ProjectInfo =
+[<export([Default])>]
+let defaults (context: Protocol.ExtensionContext) : Protocol.ProjectInfo =
     { Id = None; DependencyResolution = None; Outputs = []; Dependencies = [] }
 
 // Generic command fallback entrypoint (flagged "dispatch")
-export let dispatch (context: Protocol.ActionContext) (args: string option) : Protocol.CommandResult =
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) (args: string option) : Protocol.CommandResult =
     let command =
         ""
         |> Helpers.append_part context.Command
@@ -235,7 +242,8 @@ export let dispatch (context: Protocol.ActionContext) (args: string option) : Pr
       Operations = [ { Command = "your-tool"; Arguments = command; ErrorLevel = 0 } ] }
 
 // Specific command entrypoint example
-export let build (context: Protocol.ActionContext) (configuration: string option) (args: string option) : Protocol.CommandResult =
+[<export([Cache Remote])>]
+let build (context: Protocol.ActionContext) (configuration: string option) (args: string option) : Protocol.CommandResult =
     let configuration = configuration |> Option.defaultValue "Debug"
     let command =
         ""
@@ -248,10 +256,8 @@ export let build (context: Protocol.ActionContext) (configuration: string option
       PlatformSensitivity = None
       Operations = [ { Command = "your-tool"; Arguments = command; ErrorLevel = 0 } ] }
 
-// Script descriptor: exported function name -> flag list
-{ [nameof defaults] = [Default]
-  [nameof dispatch] = [Dispatch; Cache Never]
-  [nameof build] = [Cache Remote] }
+// Execution metadata is attached to each exported declaration.
+
 ```
 
 Template usage rules:
@@ -261,15 +267,15 @@ Template usage rules:
 3. Terrabuild registers the CLR protocol from `Terrabuild.Scripting` for every built-in and custom extension. Scripts **MUST NOT** redeclare these record shapes. `_helpers.fss` remains an embedded script utility for built-in extensions.
 4. Registered types use `Protocol.*` names without an import. Helpers imported as `Helpers` use that alias.
 5. Non-context target arguments **SHOULD** use `option` when they may be omitted by target configuration.
-6. Descriptor keys **MUST** reference exported function names (prefer `nameof`).
-7. Descriptor flags **MUST** be selected from: `Dispatch`, `Default`, and `Cache` applied to `Never`, `Local`, `External`, or `Remote`.
+6. Export attributes **MUST** be attached to function declarations.
+7. Export flags **MUST** be selected from: `Dispatch`, `Default`, and `Cache` applied to `Never`, `Local`, `External`, or `Remote`.
 
 Migration rules for legacy compiled extension scripts:
 
 1. Rename custom extension files from `.fsx` to `.fss`.
 2. Replace `__dispatch__` with an exported function flagged `Dispatch`.
 3. Replace `__defaults__` with an exported function flagged `Default`.
-4. Replace any reflection or attribute-based cacheability metadata with descriptor flags.
+4. Attach cacheability metadata to each exported function with `[<export([Cache ...])>]`.
 
 Parameter XML documentation attributes:
 
@@ -283,7 +289,7 @@ Parameter XML documentation attributes:
 
 ## Typed invocation arguments
 
-Terrabuild uses the FScript Language and Runtime 0.95.2 packages by default. `UseLocalFScript=true` switches to sibling project references for development; both build modes use the same argument adaptation, including FScript structural record constraints (`TRecordShape`).
+Terrabuild uses the FScript Language and Runtime 0.96.0 packages by default. `UseLocalFScript=true` switches to sibling project references for development; both build modes use the same argument adaptation, including FScript structural record constraints (`TRecordShape`).
 
 The scripting bridge uses `ScriptHost.LoadedScript.ExportedFunctionSignatures` and `TypeDefs` to adapt configuration values before invoking a function. Configuration maps remain FScript maps for map parameters and become `VRecord` for declared or structural record parameters. Nested records, lists, map values, and options are adapted recursively; omitted optional record fields become `None`. Enum strings become declared payload-free union cases, and CLR union values are qualified to the matching script type. Host-managed values retain their opaque representation and cannot be manufactured from configuration maps. FScript remains responsible for validating the resulting argument and return values against the signature.
 
@@ -293,9 +299,9 @@ The scripting bridge uses `ScriptHost.LoadedScript.ExportedFunctionSignatures` a
 
 The execution host explicitly grants FScript `IO | Threading` permissions. It supplies the standard registry filtered by those capabilities, without a function-name blacklist. `Interactive` and `Native` are not granted: terminal input and external provider code are unavailable. The host merges the runtime type and union descriptors from `Registry.registration` with the protocol descriptors, preserving `FsKind` and the generic Mailbox types. Task and Mailbox functions are permitted; FScript joins outstanding workers before top-level or exported-function execution returns and collects fatal foreground/background failures. Filesystem IO retains the workspace root, symlink checks, and denied-path policy. The protocol itself forwards only the defaults supplied by its host and cannot grant permissions. Execution and DocGen load this same registration. Built-in contract fingerprints include a stable serialization of the registered schema and script sources, rather than a copied protocol file or assembly build identity.
 
-`src/Terrabuild.Extensions/Scripts/fscript.toml` selects the `Terrabuild.Scripting` assembly for CLI and VS Code authoring after a Release build. The provider targets .NET 11 and requires FScript 0.95.2 or later. The manifest enables runtime defaults so the CLI supplies standard functions together with their type descriptors. The provider adds only protocol descriptors. Loading a provider only describes contracts; it does not execute an extension. Custom authors may copy the manifest beside their scripts and adjust the assembly path. Terrabuild itself always supplies its protocol, independently of editor manifest selection.
+`src/Terrabuild.Extensions/Scripts/fscript.toml` selects the `Terrabuild.Scripting` assembly for CLI and VS Code authoring after a Release build. The provider targets .NET 11 and requires FScript 0.96.0 or later. The manifest enables runtime defaults so the CLI supplies standard functions together with their type descriptors. The provider adds only protocol descriptors. Loading a provider only describes contracts; it does not execute an extension. Custom authors may copy the manifest beside their scripts and adjust the assembly path. Terrabuild itself always supplies its protocol, independently of editor manifest selection.
 
-The default build uses the FScript 0.95.2 packages, including foreign union and set projection. A sibling checkout is only needed when explicitly developing FScript through `flags=fscript` or `/p:UseLocalFScript=true`.
+The default build uses the FScript 0.96.0 packages, including foreign union and set projection. A sibling checkout is only needed when explicitly developing FScript through `flags=fscript` or `/p:UseLocalFScript=true`.
 
 ## Independent SDK boundary
 
@@ -303,11 +309,11 @@ Attributed protocol contracts and the provider use `FScript.Extensibility` from 
 
 Terrabuild's embedding layer still references Language/Runtime and adapts the SDK registration with `ExtensionBridge.toLanguageRegistrationWithPermissions`. The scripting assembly hosts both contracts and embedding; standalone extension assemblies can reference only the SDK. JSON decoding uses `Json.deserialize<T> json` (or an inferred result type) instead of passing `typeof T`. Interpreted execution defaults to no permissions in FScript 0.95; Terrabuild explicitly grants `IO | Threading`, while the authoring manifest additionally grants `Native` to load the trusted protocol provider. Terrabuild does not use that manifest to select execution grants. SDK 3 asynchronous I/O uses those grants. `Process.exec` requires `Native | Threading` and remains unavailable to extensions.
 
-Development checkouts now live under the FScript umbrella: `../FScript/FScript` for the product and `../FScript/FScript.Extensibility` for the SDK. `UseLocalFScript=true` selects product projects; the separate `UseLocalFScriptExtensibility=true` selects SDK sources. Make accepts `flags=fscript,fscript-sdk`. Normal builds and release CI use NuGet. The product package target is 0.95.2; ordinary builds restore it from NuGet without a sibling checkout.
+Development checkouts now live under the FScript umbrella: `../FScriptLang/FScript` for the product and `../FScriptLang/FScript.Extensibility` for the SDK. `UseLocalFScript=true` selects product projects; the separate `UseLocalFScriptExtensibility=true` selects SDK sources. Make accepts `flags=fscript,fscript-sdk`. Normal builds and release CI use NuGet. The product package target is 0.96.0; ordinary builds restore it from NuGet without a sibling checkout.
 
 ## Interpreted execution and purity metadata
 
-Terrabuild continues using the AST evaluator through `ScriptHost` for both loading and invocation. It does not depend on the compiler, LIR interpreter, or either backend. The shared `FScriptVersion` property pins Language and Runtime to 0.95.2 when packages are used; the extension SDK is pinned to 3.0.0.
+Terrabuild continues using the AST evaluator through `ScriptHost` for both loading and invocation. It does not depend on the compiler, LIR interpreter, or either backend. The shared `FScriptVersion` property pins Language and Runtime to 0.96.0 when packages are used; the extension SDK is pinned to 3.0.0.
 
 `FScriptProtocolProvider.FScriptPureTypes()` advertises the ten protocol records/unions as deeply immutable data contracts. Their registered fields and payloads contain only immutable values; no opaque mutable handles or effectful getters are exposed. `FScriptPureFunctions()` returns an empty sequence: approved runtime functions are not blanket-marked pure. The type list is an explicit allowlist: a newly registered type needs a separate immutability review. FScript purity is not inferred from Terrabuild cacheability or provenance flags. These optional BCL companion methods are only consumed by FScript compiler tooling and have no optimization effect on interpreted Terrabuild extensions. They do not memoize or reorder extension calls.
 
@@ -324,6 +330,6 @@ make self
 
 Add `flags=fscript` to these commands when validating changes in the sibling product checkout instead of the published packages.
 
-Local flags propagate to nested host MSBuild processes. Local self-builds select the host engine and `local` workspace configuration so sibling source projects remain accessible, and force execution because sibling source changes are not workspace cache inputs. The repository workspace permits the CLI engine selection; its default remains Docker. Normal self-builds retain the configured engine and configuration. `flags=fscript,fscript-sdk` also selects the local SDK checkout when developing the SDK itself. Package builds target the FScript 0.95.2 release; no compiler migration is needed for Terrabuild.
+Local flags propagate to nested host MSBuild processes. Local self-builds select the host engine and `local` workspace configuration so sibling source projects remain accessible, and force execution because sibling source changes are not workspace cache inputs. The repository workspace permits the CLI engine selection; its default remains Docker. Normal self-builds retain the configured engine and configuration. `flags=fscript,fscript-sdk` also selects the local SDK checkout when developing the SDK itself. Package builds target the FScript 0.96.0 release; no compiler migration is needed for Terrabuild.
 
-The permission-based host API is available in the published FScript 0.95.2 packages. Validate package-based integration using `make test`; use `make test flags=fscript` only when developing against the sibling source checkout.
+The permission-based host API is available in the published FScript 0.96.0 packages. Validate package-based integration using `make test`; use `make test flags=fscript` only when developing against the sibling source checkout.

@@ -299,61 +299,34 @@ type Script internal
             None
 
 and private Descriptor =
-    static member private normalizeCase (name: string) = name.Trim().ToLowerInvariant()
-
-    static member private parseCacheabilityName (name: string) =
-        match Descriptor.normalizeCase name with
-        | "never" -> Some Cacheability.Never
-        | "local" -> Some Cacheability.Local
-        | "external" -> Some Cacheability.External
-        | "remote" -> Some Cacheability.Remote
-        | _ -> None
-
-    static member private parseFlag (value: FScript.Language.Value) =
-        match value with
-        | FScript.Language.VUnionCase(_, caseName, payload) ->
-            match Descriptor.normalizeCase caseName, payload with
-            | "dispatch", None -> Some ExportFlag.Dispatch
-            | "default", None -> Some ExportFlag.Default
-            | "cache", Some (FScript.Language.VUnionCase(_, cacheCase, None)) ->
-                Descriptor.parseCacheabilityName cacheCase |> Option.map ExportFlag.Cache
-            | "cache", Some (FScript.Language.VString cacheName) ->
-                Descriptor.parseCacheabilityName cacheName |> Option.map ExportFlag.Cache
-            | cacheName, None ->
-                Descriptor.parseCacheabilityName cacheName |> Option.map ExportFlag.Cache
-            | _ ->
-                None
-        | _ ->
-            None
-
-    static member Parse(exports: string list, value: FScript.Language.Value) =
-        let exported = exports |> Set.ofList
-        let rawMap: Map<string, FScript.Language.Value> =
-            match value with
-            | FScript.Language.VMap map ->
-                map
-                |> Map.toList
-                |> List.map (fun (key, value) ->
-                    match key with
-                    | FScript.Language.MKString name -> name, value
-                    | _ -> raiseInvalidArg "Descriptor map keys must be strings")
-                |> Map.ofList
-            | FScript.Language.VRecord map -> map
-            | _ -> raiseInvalidArg "FScript extension descriptor must be a map from function name to list of flags"
-
-        rawMap
-        |> Map.map (fun functionName flagsValue ->
-            if exported |> Set.contains functionName |> not then
-                raiseInvalidArg $"Descriptor references '{functionName}' which is not an exported function"
-            match flagsValue with
-            | FScript.Language.VList flagValues ->
-                flagValues
-                |> List.map (fun flagValue ->
-                    match Descriptor.parseFlag flagValue with
-                    | Some flag -> flag
-                    | None -> raiseInvalidArg $"Unsupported export flag for function '{functionName}'. Flags must be discriminated union cases")
-            | _ ->
-                raiseInvalidArg $"Descriptor entry for '{functionName}' must be a list of flags")
+    static member Parse(exports: FScript.Language.ExportSignatures.ExportInfo list) : ScriptDescriptor =
+        exports |> List.map (fun exported ->
+            let fail detail =
+                let position = exported.Span.Start
+                let file = position.File |> Option.defaultValue "<script>"
+                raiseInvalidArg $"{file}:{position.Line}:{position.Column}: Export '{exported.Name}': {detail}"
+            if exported.Signature.IsNone then fail "Terrabuild exports must be functions"
+            let decodeFlag = function
+                | FScript.Language.VUnionCase("Protocol.ExportFlag", "Dispatch", None) -> ExportFlag.Dispatch
+                | FScript.Language.VUnionCase("Protocol.ExportFlag", "Default", None) -> ExportFlag.Default
+                | FScript.Language.VUnionCase("Protocol.ExportFlag", "Cache", Some(FScript.Language.VUnionCase("Protocol.Cacheability", policy, None))) ->
+                    match policy with
+                    | "Never" -> ExportFlag.Cache Cacheability.Never
+                    | "Local" -> ExportFlag.Cache Cacheability.Local
+                    | "External" -> ExportFlag.Cache Cacheability.External
+                    | "Remote" -> ExportFlag.Cache Cacheability.Remote
+                    | _ -> fail "Unknown cache policy"
+                | _ -> fail "Expected Protocol.ExportFlag values"
+            let flags =
+                match exported.Metadata with
+                | None -> []
+                | Some(FScript.Language.VList values) -> List.map decodeFlag values
+                | _ -> fail "Expected a list of Protocol.ExportFlag values"
+            if flags |> List.distinct |> List.length <> flags.Length then fail "Duplicate export flags"
+            let cachePolicies = flags |> List.choose (function ExportFlag.Cache policy -> Some policy | _ -> None)
+            if cachePolicies.Length > 1 then fail "Only one cache policy is allowed"
+            exported.Name, flags)
+        |> Map.ofList
 
     static member ResolveDispatchAndDefault(descriptor: ScriptDescriptor) =
         let dispatchMethods =
@@ -680,7 +653,7 @@ let private toFScriptScript (scriptIdentity: string) (loaded: FScript.Runtime.Sc
             | _ -> raiseInvalidArg $"Exported function '{functionName}' must declare 'context' as first parameter"
         | None ->
             raiseInvalidArg $"Missing signature metadata for exported function '{functionName}'")
-    let descriptor = Descriptor.Parse(loaded.ExportedFunctionNames, loaded.LastValue)
+    let descriptor = Descriptor.Parse loaded.Exports
     let dispatchMethod, defaultMethod = Descriptor.ResolveDispatchAndDefault descriptor
     let exportedFunctions = loaded.ExportedFunctionNames |> Set.ofList
     Script(scriptIdentity, loaded, exportedFunctions, descriptor, dispatchMethod, defaultMethod)
@@ -786,6 +759,20 @@ let private createFScriptHostContext (rootDirectory: string) (deniedPathGlobs: s
           RootDirectory = fullRoot
           DeniedPathGlobs = deniedPathGlobs }
     context
+
+/// Inspects and validates the extension contract without executing script code.
+let private inspectProgram rootDirectory program =
+    let registration = createFScriptRegistration (createFScriptHostContext rootDirectory [])
+    let exports = FScript.Runtime.ScriptHost.inspectProgramWithRegistration registration program
+    let descriptor = Descriptor.Parse exports
+    Descriptor.ResolveDispatchAndDefault descriptor |> ignore
+    exports, descriptor
+
+let inspectScriptSource rootDirectory source =
+    FScript.Language.FScript.parse source |> inspectProgram rootDirectory
+
+let inspectScriptFile rootDirectory scriptFile =
+    FScript.Language.FScript.parseFileWithIncludes rootDirectory scriptFile |> inspectProgram rootDirectory
 
 let private loadFScript (rootDirectory: string) (deniedPathGlobs: string list) (scriptFile: string) =
 

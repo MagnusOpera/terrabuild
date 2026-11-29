@@ -14,7 +14,8 @@ let append_quoted_part value acc =
   append_quoted acc value
 
 /// <summary>FScript extension for executing project-scoped `.fss` scripts.</summary>
-export let defaults (context: Protocol.ExtensionContext) =
+[<export([Default])>]
+let defaults (context: Protocol.ExtensionContext) =
   { Id = None
     DependencyResolution = None
     Outputs = []
@@ -24,7 +25,8 @@ export let defaults (context: Protocol.ExtensionContext) =
 /// <remarks>FScript 0.95 defaults to no permissions. Declare required permissions in `fscript.toml` beside the script, for example `permissions = ["IO"]` under `[runtime]` for filesystem access.</remarks>
 /// <param name="script" example="&quot;scripts/write-version.fss&quot;">Path to the FScript file, relative to the current project unless absolute.</param>
 /// <param name="args" default="" example="[ &quot;arg1&quot; &quot;arg 2&quot; ]">Arguments forwarded after `--`.</param>
-export let execute (context: Protocol.ActionContext) (script: string) (args: string list option) =
+[<export([Cache Never])>]
+let execute (context: Protocol.ActionContext) (script: string) (args: string list option) =
   let scriptArgs =
     args
     |> Option.defaultValue []
@@ -47,7 +49,3 @@ export let execute (context: Protocol.ActionContext) (script: string) (args: str
     Operations = [ { Command = "fscript"
                      Arguments = operationArgs
                      ErrorLevel = 0 } ] }
-
-// Exported functions and Terrabuild execution flags.
-{ [nameof defaults] = [Default]
-  [nameof execute] = [Cache Never] }

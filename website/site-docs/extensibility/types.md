@@ -45,7 +45,8 @@ type ActionContext =
 Contexts are structurally matched, so handlers should request only the fields they use:
 
 ```fsharp
-export let dispatch (context: {| Command: string |}) (args: string option) =
+[<export>]
+let dispatch (context: {| Command: string |}) (args: string option) =
   // ...
 ```
 
@@ -124,21 +125,21 @@ including `--retry`, can then reuse the result. See
 [execution platform and cache hashes](../getting-started/caching#execution-platform)
 for examples, platform selection, and unknown-platform behavior.
 
-## Descriptor flags
+## Export flags
 
-The script's final value maps exported function names to these flags:
+Attach these host-provided flags directly to an exported function:
 
 ```fsharp
-type Cacheability = Never | Local | External | Remote
-type ExportFlag = Dispatch | Default | Cache of Cacheability
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) =
+    ...
 
-{ [nameof dispatch] = [Dispatch; Cache Never] }
 ```
 
 - `Dispatch` selects the fallback command handler.
 - `Default` selects the project-metadata handler.
 - `Cache Never`, `Cache Local`, `Cache External`, and `Cache Remote` specify command cacheability.
 
-Only one function may be marked `Dispatch`, and only one may be marked `Default`. Descriptor keys must name functions declared with `export let`.
+Only one function may be marked `Dispatch`, and only one may be marked `Default`. Each function can declare at most one cache policy. Metadata must contain static `Protocol.ExportFlag` values; no expected-type registration or trailing descriptor map is required.
 
 `ProvenanceEffect = Preserved | Broken | Unaffected` is a required command result field. Set `Broken` for operations that modify managed dependencies, `Preserved` when they retain them, or `Unaffected` when they do not affect provenance.

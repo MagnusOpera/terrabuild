@@ -8,7 +8,8 @@ let with_project project =
 /// <title>Injects and uploads sourcemaps for JavaScript bundles using Debug IDs.</title>
 /// <param name="project" default="" example="&quot;insights&quot;">Sentry project slug.</param>
 /// <param name="path" default="dist" example="&quot;dist&quot;">Directory with sourcemaps.</param>
-export let sourcemaps (context: Protocol.ActionContext) (project: string option) (path: string option) =
+[<export([Cache External])>]
+let sourcemaps (context: Protocol.ActionContext) (project: string option) (path: string option) =
   let project = with_project project
   let path = path |> Option.defaultValue "dist"
   let errorLevel = if context.CI then 0 else 1
@@ -23,6 +24,3 @@ export let sourcemaps (context: Protocol.ActionContext) (project: string option)
         { Command = "sentry-cli"
           Arguments = $"sourcemaps upload {project} {path}"
           ErrorLevel = errorLevel } ] }
-
-// Exported functions and Terrabuild execution flags.
-{ [nameof sourcemaps] = [Cache External] }

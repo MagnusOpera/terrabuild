@@ -2,7 +2,8 @@ import "_helpers.fss" as Helpers
 
 /// <summary>Runs the Terrabuild action name as the shell command.</summary>
 /// <param name="args" default="" example="&quot;Hello Terrabuild&quot;">Arguments passed to the command.</param>
-export let dispatch (context: Protocol.ActionContext) (args: string option) =
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) (args: string option) =
   let args = args |> Option.defaultValue ""
   { PlatformSensitivity = None
     PreserveProvenance = Broken
@@ -10,6 +11,3 @@ export let dispatch (context: Protocol.ActionContext) (args: string option) =
     Operations = [ { Command = context.Command
                      Arguments = args
                      ErrorLevel = 0 } ] }
-
-// Exported functions and Terrabuild execution flags.
-{ [nameof dispatch] = [Dispatch; Cache Never] }

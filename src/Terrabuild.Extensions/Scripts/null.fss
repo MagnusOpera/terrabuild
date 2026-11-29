@@ -1,22 +1,20 @@
 import "_helpers.fss" as Helpers
 
-export let defaults (context: Protocol.ExtensionContext) =
+[<export([Default])>]
+let defaults (context: Protocol.ExtensionContext) =
   { Id = None
     DependencyResolution = None
     Outputs = []
     Dependencies = [] }
-export let dispatch (context: Protocol.ActionContext) =
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) =
   { PlatformSensitivity = None
     PreserveProvenance = Unaffected
     Batchable = false
     Operations = [] }
-export let fake (context: Protocol.ActionContext) =
+[<export([Cache Never])>]
+let fake (context: Protocol.ActionContext) =
   { PlatformSensitivity = Some Portable
     PreserveProvenance = Unaffected
     Batchable = false
     Operations = [] }
-
-// Exported functions and Terrabuild execution flags.
-{ [nameof defaults] = [Default]
-  [nameof dispatch] = [Dispatch; Cache Never]
-  [nameof fake] = [Cache Never] }

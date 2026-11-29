@@ -37,11 +37,11 @@ The FScript documentation explains the language: values, functions, type annotat
 
 The Terrabuild documentation explains the host protocol layered on top:
 
-- extension entrypoints use `export let`
+- extension entrypoints use `[<export>] let`
 - the first parameter is always named `context`
 - remaining parameters bind exact, case-sensitive target argument names
 - command handlers return `{ Batchable; Operations }`
-- the script's final value describes dispatch, defaults, and cacheability
+- static export metadata declares dispatch, defaults, and cacheability
 - Terrabuild grants IO and Threading permissions, denies interactive input and native FFI, and confines filesystem access to the workspace
 
 Start with [FScript Extensions](./script), then use [Protocol Types](./types) and [Host Functions](./functions) as references.
@@ -50,7 +50,7 @@ Start with [FScript Extensions](./script), then use [Protocol Types](./types) an
 
 1. Learn enough [FScript](https://fscript.magnusopera.io/manual/0.78.1/learn/quickstart) to read functions, records, options, and pattern matching.
 2. Write a local `.fss` script with one exported command handler.
-3. Add the descriptor that declares dispatch behavior and cacheability.
+3. Attach static dispatch and cacheability flags to the export attribute.
 4. Register the script in an `extension` block in `WORKSPACE` or `PROJECT`.
 5. Invoke its actions from targets and add defaults, metadata discovery, or batching only when needed.
 

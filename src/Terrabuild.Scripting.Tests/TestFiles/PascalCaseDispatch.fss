@@ -1,4 +1,4 @@
-export let dispatch (context: {| Command: string |}) (variables: string map option) (args: string option) =
+[<export([Dispatch])>] let dispatch (context: {| Command: string |}) (variables: string map option) (args: string option) =
   let varsCount =
     variables
     |> Option.map Map.count
@@ -7,13 +7,3 @@ export let dispatch (context: {| Command: string |}) (variables: string map opti
   let argsValue = args |> Option.defaultValue "<none>"
 
   $"{context.Command}|{varsCount}|{argsValue}"
-
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
-
-Map.ofList [(nameof dispatch, [Dispatch])]

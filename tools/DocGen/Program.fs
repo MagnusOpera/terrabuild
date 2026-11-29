@@ -191,7 +191,7 @@ let private parseXmlDocBlock (scriptPath: string) (docLines: string list) =
         with ex ->
             failwith $"Invalid XML doc comment in {scriptPath}: {ex.Message}"
 
-let private parseScriptDocs (scriptPath: string) (extensionName: string) : ScriptDocs =
+let private parseScriptDocs (scriptPath: string) (extensionName: string) (exports: FScript.Language.ExportSignatures.ExportInfo list) : ScriptDocs =
     let lines = File.ReadAllLines(scriptPath)
     let commands = System.Collections.Generic.Dictionary<string, ScriptCommandDoc>()
     let mutable extSummary: string option = None
@@ -225,22 +225,25 @@ let private parseScriptDocs (scriptPath: string) (extensionName: string) : Scrip
               Args = args }
         commands.[commandName] <- value
 
-    for rawLine in lines do
+    let commandsByLine = exports |> List.map (fun exported -> exported.Span.Start.Line, exported.Name) |> Map.ofList
+    let mutable inAttribute = false
+    for lineIndex, rawLine in Array.indexed lines do
         let line = rawLine.Trim()
         if line.StartsWith("///") then
             addPendingDocLine (line.Substring(3))
         elif line = "" then
             ()
         else
-            match line with
-            | Regex "^export[ \t]+let[ \t]+(?:rec[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)\\b.*$" [commandName] ->
+            match commandsByLine.TryFind(lineIndex + 1) with
+            | Some commandName ->
                 applyAsCommandDoc commandName
                 seenCode <- true
-            | _ ->
-                if not seenCode && not (List.isEmpty pendingDoc) then
-                    applyAsExtensionDoc ()
-                else
-                    clearPending ()
+                inAttribute <- false
+            | None when inAttribute || line.StartsWith("[<") ->
+                inAttribute <- not (line.Contains(">]"))
+            | None ->
+                if not seenCode && not (List.isEmpty pendingDoc) then applyAsExtensionDoc ()
+                else clearPending ()
                 seenCode <- true
 
     if not seenCode && not (List.isEmpty pendingDoc) then
@@ -250,47 +253,26 @@ let private parseScriptDocs (scriptPath: string) (extensionName: string) : Scrip
       Summary = extSummary
       Commands = commands |> Seq.map (fun kvp -> kvp.Key, kvp.Value) |> Map.ofSeq }
 
-let private parseExportedFunctionParameters (scriptContent: string) =
-    let matches =
-        Regex.Matches(
-            scriptContent,
-            @"^[ \t]*export[ \t]+let[ \t]+(?:rec[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)\s+((?:\([^\)]*\)\s*)+)=",
-            RegexOptions.Multiline)
-    [ for m in matches do
-        let name = m.Groups[1].Value
-        let argsGroup = m.Groups[2].Value
-        let argsMatches = Regex.Matches(argsGroup, @"\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^\)]*?)\s*\)")
-        let parameters =
-            [ for a in argsMatches ->
-                let typeAnnotation = a.Groups[2].Value.Trim()
-                { Name = a.Groups[1].Value
-                  TypeAnnotation = typeAnnotation
-                  IsOption = typeAnnotation.EndsWith(" option", StringComparison.Ordinal) } ]
-        yield name, { Name = name; Parameters = parameters } ]
+let private parseExportedFunctionParameters (exports: FScript.Language.ExportSignatures.ExportInfo list) =
+    exports |> List.map (fun exported ->
+        let signature = exported.Signature |> Option.defaultWith (fun () -> failwith $"Export '{exported.Name}' is not a function")
+        let parameters = List.zip signature.ParameterNames signature.ParameterTypes |> List.map (fun (name, typ) ->
+            { Name = name; TypeAnnotation = FScript.Language.Types.typeToString typ
+              IsOption = match typ with FScript.Language.TOption _ -> true | _ -> false })
+        exported.Name, { Name = exported.Name; Parameters = parameters })
     |> Map.ofList
 
-let private parseExportedFunctionResultProperties (scriptContent: string) =
-    let functionMatches =
-        Regex.Matches(
-            scriptContent,
-            @"^[ \t]*export[ \t]+let[ \t]+(?:rec[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)\b",
-            RegexOptions.Multiline)
-        |> Seq.cast<Match>
-        |> Seq.toList
-
-    let getBody (index: int) =
-        let current = functionMatches[index]
-        let startPos = current.Index
-        let endPos =
-            if index + 1 < functionMatches.Length then
-                functionMatches[index + 1].Index
-            else
-                scriptContent.Length
-        scriptContent.Substring(startPos, endPos - startPos)
+let private parseExportedFunctionResultProperties (scriptContent: string) (exports: FScript.Language.ExportSignatures.ExportInfo list) =
+    let lines = scriptContent.Split('\n')
+    let functionMatches = exports |> List.sortBy (fun exported -> exported.Span.Start.Line)
+    let getBody index =
+        let first = functionMatches.[index].Span.Start.Line - 1
+        let last = if index + 1 < functionMatches.Length then functionMatches.[index + 1].Span.Start.Line - 2 else lines.Length - 1
+        lines.[first..last] |> String.concat "\n"
 
     functionMatches
-    |> List.mapi (fun index m ->
-        let name = m.Groups[1].Value
+    |> List.mapi (fun index exported ->
+        let name = exported.Name
         let body = getBody index
         let matches =
             Regex.Matches(body, @"\bBatchable\s*=\s*(true|false)\b", RegexOptions.IgnoreCase)
@@ -320,48 +302,6 @@ let private parseExportedFunctionResultProperties (scriptContent: string) =
         name, (batchability, platformSensitivity))
     |> Map.ofList
 
-let private parseDescriptorFlags (scriptContent: string) =
-    let normalizeFlag (raw: string) =
-        match raw.Trim().ToLowerInvariant() with
-        | "dispatch" -> Some "dispatch"
-        | "default" -> Some "default"
-        | "batchable" -> Some "batchable"
-        | "never" -> Some "never"
-        | "local" -> Some "local"
-        | "external" -> Some "external"
-        | "remote" -> Some "remote"
-        | _ -> None
-
-    let parseFlags (flagsRaw: string) =
-        let fromStrings =
-            Regex.Matches(flagsRaw, "\"([^\r\n\"]+)\"")
-            |> Seq.cast<Match>
-            |> Seq.choose (fun x -> normalizeFlag x.Groups[1].Value)
-            |> List.ofSeq
-
-        let fromUnionCases =
-            Regex.Matches(flagsRaw, @"\b([A-Za-z_][A-Za-z0-9_]*)\b")
-            |> Seq.cast<Match>
-            |> Seq.choose (fun x -> normalizeFlag x.Groups[1].Value)
-            |> List.ofSeq
-
-        if not (List.isEmpty fromStrings) then fromStrings else fromUnionCases
-
-    let entries =
-        Regex.Matches(scriptContent, @"\[\s*nameof\s+([A-Za-z_][A-Za-z0-9_]*)\s*\]\s*=\s*\[(.*?)\]", RegexOptions.Singleline)
-        |> Seq.cast<Match>
-        |> Seq.map (fun m ->
-            let fnName = m.Groups[1].Value
-            let flagsRaw = m.Groups[2].Value
-            let flags = parseFlags flagsRaw
-            fnName, flags)
-        |> List.ofSeq
-
-    if List.isEmpty entries then
-        failwith "Missing exported descriptor map. Expected entries like: [nameof fn] = [\"local\"; \"dispatch\"]"
-
-    entries
-
 let private toCacheability flags =
     flags
     |> List.tryPick (fun flag ->
@@ -376,10 +316,16 @@ let private buildScriptExtension (scriptPath: string) : Extension =
     let extensionName = Path.GetFileNameWithoutExtension(scriptPath).ToLowerInvariant()
     let content = File.ReadAllText(scriptPath)
 
-    let directives = parseScriptDocs scriptPath extensionName
-    let functionParams = parseExportedFunctionParameters content
-    let functionProperties = parseExportedFunctionResultProperties content
-    let descriptor = parseDescriptorFlags content
+    let exports, metadata = Terrabuild.Scripting.inspectScriptFile (Path.GetDirectoryName(Path.GetFullPath(scriptPath)) |> Option.ofObj |> Option.defaultValue ".") scriptPath
+    let directives = parseScriptDocs scriptPath extensionName exports
+    let functionParams = parseExportedFunctionParameters exports
+    let functionProperties = parseExportedFunctionResultProperties content exports
+    let descriptor = metadata |> Map.toList |> List.map (fun (name, flags) ->
+        let flags = flags |> List.map (function
+            | Terrabuild.ScriptingContracts.ExportFlag.Dispatch -> "dispatch"
+            | Terrabuild.ScriptingContracts.ExportFlag.Default -> "default"
+            | Terrabuild.ScriptingContracts.ExportFlag.Cache policy -> string policy |> fun name -> name.ToLowerInvariant())
+        name, flags)
 
     let commandDocs = directives.Commands
 
@@ -391,7 +337,7 @@ let private buildScriptExtension (scriptPath: string) : Extension =
             let functionMeta =
                 match functionParams |> Map.tryFind functionName with
                 | Some meta -> meta
-                | None -> failwith $"Missing 'export let {functionName} ...' declaration in {scriptPath}"
+                | None -> failwith $"Missing exported function '{functionName}' in {scriptPath}"
 
             let commandDoc =
                 match commandDocs |> Map.tryFind commandName with

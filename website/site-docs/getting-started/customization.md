@@ -45,7 +45,8 @@ for Terrabuild extensions.
 Create a `tools` directory at the workspace root and add:
 
 ```fsharp title="tools/workflow.fss"
-export let build (context: {| Directory: string |}) : Protocol.CommandResult =
+[<export([Cache Local])>]
+let build (context: {| Directory: string |}) : Protocol.CommandResult =
   { PlatformSensitivity = None
     PreserveProvenance = Broken
     Batchable = false
@@ -54,7 +55,7 @@ export let build (context: {| Directory: string |}) : Protocol.CommandResult =
           Arguments = "build.sh"
           ErrorLevel = 0 } ] }
 
-{ [nameof build] = [Cache Local] }
+
 ```
 
 Read the script in three parts:
@@ -62,7 +63,7 @@ Read the script in three parts:
 1. Terrabuild supplies the `Protocol` types and union cases through FFI; no protocol import or duplicate declarations are needed.
 2. The exported `build` function returns one operation. Terrabuild supplies
    `context`; this action uses the fixed `build.sh` convention in each project.
-3. The final descriptor maps `build` to `Cache Local`, declaring local artifact caching
+3. The export attribute attaches `Cache Local` to `build`, declaring local artifact caching
    as its default. `Batchable = false` keeps projects in separate invocations.
 
 The extension returns instructions for execution. It does not run the build

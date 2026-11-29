@@ -1384,9 +1384,9 @@ let ``resolution carries invoked declaration without changing operation cache in
     withTempWorkspace (fun workspace ->
         let scriptPath = Path.Combine(workspace, "extension.fss")
         File.WriteAllText(scriptPath, """
-export let dispatch context (preserve: bool) =
+[<export([Dispatch; Cache Remote])>] let dispatch context (preserve: bool) =
   { Batchable = false; Operations = [{ Command = "echo"; Arguments = "same"; ErrorLevel = 0 }]; PreserveProvenance = if preserve then Preserved else Broken }
-{ [nameof dispatch] = [Dispatch; Cache Remote] }
+
         """.Trim())
         let script = Extensions.lazyLoadScript workspace [] "custom" (Some "extension.fss") |> _.Value
         let target: Configuration.Target = {

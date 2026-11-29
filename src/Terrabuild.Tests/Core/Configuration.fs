@@ -481,17 +481,10 @@ let ``Local extension import cannot escape workspace``() =
         """
 import "../../outside.fss" as Outside
 
-export let run (context: {| Command: string |}) = Outside.value
+[<export([Cache Remote])>] let run (context: {| Command: string |}) = Outside.value
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof run] = [Remote] }
+
 """
 
     let outsideScript =

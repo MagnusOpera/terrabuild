@@ -1,12 +1,2 @@
-export let tagada (context: {| Directory: string |}) =
+[<export([Cache Local])>] let tagada (context: {| Directory: string |}) =
   context.Directory
-
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
-
-{ [nameof tagada] = [Local] }

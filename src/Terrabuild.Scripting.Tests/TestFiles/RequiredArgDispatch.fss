@@ -1,12 +1,2 @@
-export let dispatch (context: {| Command: string |}) (requiredArg: string) =
+[<export([Dispatch])>] let dispatch (context: {| Command: string |}) (requiredArg: string) =
   requiredArg
-
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
-
-Map.ofList [(nameof dispatch, [Dispatch])]

@@ -7,7 +7,8 @@ let with_profile profile =
 /// <summary>Computes default outputs and dependencies from `Cargo.toml`.</summary>
 /// <param name="ignores" example="[ ]"></param>
 /// <param name="outputs" example="[ &quot;target/debug/&quot; &quot;target/release/&quot; ]"></param>
-export let defaults (context: Protocol.ExtensionContext) =
+[<export([Default])>]
+let defaults (context: Protocol.ExtensionContext) =
   { Id = None
     DependencyResolution = None
     Outputs = ["target/debug/"; "target/release/"]
@@ -15,7 +16,8 @@ export let defaults (context: Protocol.ExtensionContext) =
 
 /// <summary>Runs an arbitrary Cargo subcommand (Terrabuild action name is forwarded to `cargo`).</summary>
 /// <param name="args" default="" example="&quot;check --locked&quot;">Extra arguments for the subcommand.</param>
-export let dispatch (context: Protocol.ActionContext) (args: string option) =
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) (args: string option) =
   let command = Helpers.with_args args |> Helpers.append_part context.Command
   { PlatformSensitivity = None
     PreserveProvenance = Broken
@@ -28,7 +30,8 @@ export let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <title>Build project.</title>
 /// <param name="profile" default="dev" example="&quot;release&quot;">Cargo profile name (lowercase, for example `release`).</param>
 /// <param name="args" default="" example="&quot;--keep-going&quot;">Extra `cargo build` arguments.</param>
-export let build (context: Protocol.ActionContext) (profile: string option) (args: string option) =
+[<export([Cache Remote])>]
+let build (context: Protocol.ActionContext) (profile: string option) (args: string option) =
   let command =
     ""
     |> Helpers.append_part "build"
@@ -44,7 +47,8 @@ export let build (context: Protocol.ActionContext) (profile: string option) (arg
 /// <summary>Runs tests with `cargo test`.</summary>
 /// <param name="profile" default="dev" example="&quot;release&quot;">Cargo profile name (lowercase, for example `release`).</param>
 /// <param name="args" default="" example="&quot;--blame-hang&quot;">Extra `cargo test` arguments.</param>
-export let test (context: Protocol.ActionContext) (profile: string option) (args: string option) =
+[<export([Cache Remote])>]
+let test (context: Protocol.ActionContext) (profile: string option) (args: string option) =
   let command =
     ""
     |> Helpers.append_part "test"
@@ -56,9 +60,3 @@ export let test (context: Protocol.ActionContext) (profile: string option) (args
     Operations = [ { Command = "cargo"
                      Arguments = command
                      ErrorLevel = 0 } ] }
-
-// Exported functions and Terrabuild execution flags.
-{ [nameof defaults] = [Default]
-  [nameof dispatch] = [Dispatch; Cache Never]
-  [nameof build] = [Cache Remote]
-  [nameof test] = [Cache Remote] }

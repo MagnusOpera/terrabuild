@@ -1,4 +1,4 @@
-export let run (context: {| Command: string |}) = "run"
+[<export([ExportFlag.Batchable; ExportFlag.Local])>] let run (context: {| Command: string |}) = "run"
 
 type ExportFlag =
   | Dispatch
@@ -8,5 +8,3 @@ type ExportFlag =
   | Local
   | External
   | Remote
-
-{ [nameof run] = [ExportFlag.Batchable; ExportFlag.Local] }

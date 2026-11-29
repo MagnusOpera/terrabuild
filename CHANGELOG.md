@@ -4,6 +4,9 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Publish Stable documentation for export attributes and extension metadata.
+- Declare extension execution flags directly on FScript export attributes; trailing descriptor maps are no longer supported.
+
 ## [0.209.2]
 
 - Explain platform-aware cache hashes, upgrade cache warming, and reuse on unchanged reruns.

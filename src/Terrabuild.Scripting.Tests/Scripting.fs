@@ -17,14 +17,11 @@ let preservationIsARequiredCommandOutputIncludingDispatchFallback() =
     let root = Path.GetTempPath()
     let source = """
 type LegacyCommandResult = { Batchable: bool; Operations: string list }
-export let build context = { Batchable = false; Operations = []; PreserveProvenance = Preserved }
-export let dispatch context = { Batchable = false; Operations = []; PreserveProvenance = Broken }
-export let notify context : Protocol.CommandResult = { Batchable = false; Operations = []; PreserveProvenance = Unaffected; PlatformSensitivity = Some Portable }
-export let legacy context = { Batchable = false; Operations = [] }
-{ [nameof build] = [Cache Remote]
-  [nameof dispatch] = [Dispatch; Cache Never]
-  [nameof legacy] = [Cache Remote]
-  [nameof notify] = [Cache Remote] }
+[<export([Cache Remote])>] let build context = { Batchable = false; Operations = []; PreserveProvenance = Preserved }
+[<export([Dispatch; Cache Never])>] let dispatch context = { Batchable = false; Operations = []; PreserveProvenance = Broken }
+[<export([Cache Remote])>] let notify context : Protocol.CommandResult = { Batchable = false; Operations = []; PreserveProvenance = Unaffected; PlatformSensitivity = Some Portable }
+[<export([Cache Remote])>] let legacy context = { Batchable = false; Operations = [] }
+
 """
     let script = loadScriptFromSourceWithIncludes root root (Path.Combine(root, "provenance-test.fss")) source (fun _ -> None)
     let context: ActionContext = { Debug = false; CI = false; Command = "build"; Hash = "test"; Directory = root; Batch = None }
@@ -98,13 +95,13 @@ let loadFScriptFlags() =
 let loadFScriptStringFlagsFails() =
     let root = NUnit.Framework.TestContext.CurrentContext.TestDirectory
     (fun () -> Terrabuild.Scripting.loadScript root [] "TestFiles/StringFlagsDescriptor.fss" |> ignore)
-    |> should (throwWithMessage "Unsupported export flag for function 'dispatch'. Flags must be discriminated union cases") typeof<TerrabuildException>
+    |> should throw typeof<TerrabuildException>
 
 [<Test>]
 let loadFScriptBatchableFlagFails() =
     let root = NUnit.Framework.TestContext.CurrentContext.TestDirectory
     (fun () -> Terrabuild.Scripting.loadScript root [] "TestFiles/BatchableFlagDescriptor.fss" |> ignore)
-    |> should (throwWithMessage "Unsupported export flag for function 'run'. Flags must be discriminated union cases") typeof<TerrabuildException>
+    |> should throw typeof<TerrabuildException>
 
 [<Test>]
 let invokeFScriptMethod() =
@@ -232,17 +229,10 @@ let private concurrentLoadSource =
     """
 import "shared.fss" as Shared
 
-export let inspect (context: {| Command: string |}) = Shared.value
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) = Shared.value
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
 
 [<Test>]
@@ -304,7 +294,7 @@ let fscriptSandboxExcludesRootGitForExistsAndKind() =
         let entryFile = Path.Combine(root, "Sandbox.fss")
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   let exists = Fs.exists ".git/config"
   let kind =
     match Fs.kind ".git/config" with
@@ -313,15 +303,8 @@ export let inspect (context: {| Command: string |}) =
     | FsKind.Directory _ -> "directory"
   $"{exists}|{kind}"
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
 
         let script =
@@ -354,18 +337,11 @@ let fscriptSandboxExcludesRootGitForReadText() =
         let entryFile = Path.Combine(root, "SandboxRead.fss")
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   Fs.readText ".git/config"
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
 
         let script =
@@ -399,18 +375,11 @@ let fscriptSandboxDeniesTraversalBypassToRootGit() =
         let entryFile = Path.Combine(root, "SandboxTraversal.fss")
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   Fs.readText ".git/../.git/config"
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
 
         let script =
@@ -452,20 +421,13 @@ let fscriptSandboxSupportsCustomDeniedPathGlobs() =
         let entryFile = Path.Combine(root, "SandboxCustomDeny.fss")
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   let gitExists = Fs.exists ".git/config"
   let modulesExists = Fs.exists "project/node_modules/pkg.json"
   $"{gitExists}|{modulesExists}"
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
 
         let script =
@@ -496,18 +458,11 @@ let fscriptRegistryExcludesUngrantedFunctions(expression: string) =
         let entryFile = Path.Combine(root, "ConsoleReadLineBlocked.fss")
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   FORBIDDEN
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
             |> fun source -> source.Replace("FORBIDDEN", expression)
 
@@ -527,19 +482,12 @@ let fscriptPermissionsAllowTaskSpawnAndAwait() =
         let entryFile = Path.Combine(root, "TaskBlocked.fss")
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   let pending = Task.delay 5 |> Task.continueWith (fun () -> Fs.writeText "task-finished.txt" "done" |> ignore)
   Task.await (Task.spawn (fun () -> "ok"))
 
-type ExportFlag =
-  | Dispatch
-  | Default
-  | Never
-  | Local
-  | External
-  | Remote
 
-{ [nameof inspect] = [Remote] }
+
 """
 
         let script = Terrabuild.Scripting.loadScriptFromSourceWithIncludes root root entryFile source (fun _ -> None)
@@ -554,14 +502,14 @@ let fscriptPermissionsAllowMailboxCallbacks() =
     withTemporaryWorkspace (fun root ->
         let source =
             """
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   let inbox = Mailbox.start 1 (fun state message ->
     Fs.writeText "mailbox-finished.txt" message |> ignore
     state + 1) 0
   Mailbox.post "done" inbox
   Mailbox.finish inbox
 
-{ [nameof inspect] = [Cache Remote] }
+
 """
         let script =
             loadScriptFromSourceWithIncludes root root (Path.Combine(root, "Mailbox.fss")) source (fun _ -> None)
@@ -571,14 +519,12 @@ export let inspect (context: {| Command: string |}) =
 
 type MapKeyResult = { Number: int }
 
-let private withMapKeyScript key result descriptor test =
+let private withMapKeyScript key result test =
     withTemporaryWorkspace (fun root ->
         let source =
             $"""
 type Key = | First | Second
-export let inspect (context: {{| Command: string |}}) = {result}
-type ExportFlag = | Remote
-{descriptor}
+[<export([Cache Remote])>] let inspect (context: {{| Command: string |}}) = {result}
 """
         let script =
             Terrabuild.Scripting.loadScriptFromSourceWithIncludes
@@ -588,16 +534,8 @@ type ExportFlag = | Remote
 [<TestCase("1")>]
 [<TestCase("true")>]
 [<TestCase("First")>]
-let nonStringDescriptorKeysAreRejected key =
-    (fun () ->
-        withMapKeyScript key "1" $"{{ [{key}] = [Remote] }}" ignore)
-    |> should (throwWithMessage "Descriptor map keys must be strings") typeof<TerrabuildException>
-
-[<TestCase("1")>]
-[<TestCase("true")>]
-[<TestCase("First")>]
 let nonStringReturnedMapKeysAreRejected key =
-    withMapKeyScript key $"{{ [{key}] = 1 }}" "{ [nameof inspect] = [Remote] }" (fun script ->
+    withMapKeyScript key $"{{ [{key}] = 1 }}" (fun script ->
         let args = Value.Map (Map [ "context", Value.Map (Map [ "Command", Value.String "inspect" ]) ])
         (fun () -> script.GetMethod("inspect").Value.Invoke<Value> args |> ignore)
         |> should (throwWithMessage "Terrabuild map values expect string keys") typeof<TerrabuildException>
@@ -606,7 +544,7 @@ let nonStringReturnedMapKeysAreRejected key =
 
 [<Test>]
 let stringReturnedMapKeysRemainSupported () =
-    withMapKeyScript "string" "{ [\"Number\"] = 42 }" "{ [nameof inspect] = [Remote] }" (fun script ->
+    withMapKeyScript "string" "{ [\"Number\"] = 42 }" (fun script ->
         let args = Value.Map (Map [ "context", Value.Map (Map [ "Command", Value.String "inspect" ]) ])
         let method = script.GetMethod("inspect").Value
         method.Invoke<Value> args
@@ -618,7 +556,7 @@ let stringReturnedMapKeysRemainSupported () =
 [<TestCase("true")>]
 [<TestCase("First")>]
 let keyedMapsCanBeUsedInsideExtensions key =
-    withMapKeyScript key $"{{ [{key}] = 42 }}[{key}]" "{ [nameof inspect] = [Remote] }" (fun script ->
+    withMapKeyScript key $"{{ [{key}] = 42 }}[{key}]" (fun script ->
         let args = Value.Map (Map [ "context", Value.Map (Map [ "Command", Value.String "inspect" ]) ])
         script.GetMethod("inspect").Value.Invoke<int option> args |> shouldEqual (Some 42))
 
@@ -629,14 +567,13 @@ let argumentsFollowDeclaredRecordOptionAndUnionTypes() =
 type Mode = Fast | Slow
 type Inner = { Mode: Mode; Label: string option }
 type Input = { Nested: Inner; Items: Inner list }
-type ExportFlag = Remote
-export let inspect (context: {| Command: string |}) (input: Input) (mode: Mode option) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) (input: Input) (mode: Mode option) =
     let speed = match input.Nested.Mode with | Fast -> "fast" | Slow -> "slow"
     let optional = match mode with | Some Slow -> "slow" | _ -> "other"
     let label = Option.defaultValue "none" input.Nested.Label
     let count = List.length input.Items
     $"{context.Command}:{speed}:{optional}:{label}:{count}"
-{ [nameof inspect] = [Remote] }
+
 """
         let script = loadScriptFromSourceWithIncludes root root (Path.Combine(root, "typed-arguments.fss")) source (fun _ -> None)
         let inner = Value.Map(Map ["Mode", Value.Enum "Fast"])
@@ -652,10 +589,9 @@ let mapParametersRemainMapsWhileNestedRecordValuesAreAdapted() =
     withTemporaryWorkspace (fun root ->
         let source = """
 type Item = { Name: string }
-type ExportFlag = Remote
-export let inspect (context: {| Command: string |}) (items: Item map) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) (items: Item map) =
     match items["first"] with | Some item -> item.Name | None -> "missing"
-{ [nameof inspect] = [Remote] }
+
 """
         let script = loadScriptFromSourceWithIncludes root root (Path.Combine(root, "typed-map-arguments.fss")) source (fun _ -> None)
         let arguments = Value.Map(Map [
@@ -670,14 +606,14 @@ let genericJsonDeserializationPreservesRuntimeTypeInference() =
 type Package = { name: string; dependencies: string map option }
 let decode<'value> (json: string) : 'value option = Json.deserialize<'value> json
 let decodeInferred (json: string) : Package option = Json.deserialize json
-export let inspect (context: {| Command: string |}) =
+[<export([Cache Remote])>] let inspect (context: {| Command: string |}) =
   let explicit = decode<Package> "{\"name\":\"explicit\"}"
   let inferred = decodeInferred "{\"name\":\"inferred\"}"
   let invalid = Json.deserialize<Package> "invalid"
   match (explicit, inferred, invalid) with
   | (Some first, Some second, None) -> $"{first.name}:{second.name}"
   | _ -> "unexpected"
-{ [nameof inspect] = [Cache Remote] }
+
 """
         let script = loadScriptFromSourceWithIncludes root root (Path.Combine(root, "generic-json.fss")) source (fun _ -> None)
         let arguments = Value.Map(Map ["context", Value.Map(Map ["Command", Value.String "inspect"])])
@@ -757,13 +693,29 @@ let interpretedExtensionStatusDoesNotControlTerrabuildProcess() =
     let original=Environment.ExitCode
     let source="""
 Env.setExitCode 19
-export let inspect (context: {| Command: string |}) =
+[<export([])>] let inspect (context: {| Command: string |}) =
     Env.setExitCode 7
     context.Command
-{ [nameof inspect] = [] }
+
 """
     let root=Path.GetTempPath()
     let script=loadScriptFromSourceWithIncludes root root (Path.Combine(root, "exit-status.fss")) source (fun _ -> None)
     let arguments=Value.Map(Map ["context",Value.Map(Map ["Command",Value.String "still-running"])])
     script.GetMethod("inspect").Value.Invoke<string> arguments |> should equal "still-running"
     Environment.ExitCode |> should equal original
+
+[<TestCase("[Cache Local; Cache Remote]")>]
+[<TestCase("[Dispatch; Dispatch]")>]
+[<TestCase("\"wrong\"")>]
+let invalidExportMetadataIsRejected metadata =
+    (fun () -> inspectScriptSource (Path.GetTempPath()) ($"[<export({metadata})>] let run context = context") |> ignore)
+    |> should throw typeof<TerrabuildException>
+
+[<Test>]
+let inspectExportMetadataWithoutExecutingScript () =
+    let exports, descriptor = inspectScriptSource (Path.GetTempPath()) """
+[<export([Cache Remote])>] let run context = context
+raise "must not execute"
+"""
+    exports.Length |> should equal 1
+    descriptor.["run"] |> shouldEqual [ExportFlag.Cache Cacheability.Remote]

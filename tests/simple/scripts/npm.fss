@@ -42,7 +42,8 @@ let dependencies_from (package: Package) =
   List.append dependencies dev_dependencies
   |> List.distinct
 
-export let defaults (context: Protocol.ExtensionContext) =
+[<export([Default])>]
+let defaults (context: Protocol.ExtensionContext) =
   let dependencies =
     context.Directory
     |> load_package
@@ -54,7 +55,8 @@ export let defaults (context: Protocol.ExtensionContext) =
     Outputs = ["dist/**"]
     Dependencies = dependencies }
 
-export let dispatch (context: Protocol.ActionContext) (arguments: string option) =
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) (arguments: string option) =
   let command =
     ""
     |> append_part context.Command
@@ -64,12 +66,14 @@ export let dispatch (context: Protocol.ActionContext) (arguments: string option)
     Batchable = false
     Operations = [ shell_op "npm" command ] }
 
-export let install (context: Protocol.ActionContext) =
+[<export([Cache Local])>]
+let install (context: Protocol.ActionContext) =
   { PreserveProvenance = Broken
     Batchable = false
     Operations = [ shell_op "npm" "ci" ] }
 
-export let build (context: Protocol.ActionContext) (arguments: string option) =
+[<export([Cache Remote])>]
+let build (context: Protocol.ActionContext) (arguments: string option) =
   let command =
     ""
     |> append_part "run build --"
@@ -79,7 +83,8 @@ export let build (context: Protocol.ActionContext) (arguments: string option) =
     Batchable = false
     Operations = [ shell_op "npm" command ] }
 
-export let test (context: Protocol.ActionContext) (arguments: string option) =
+[<export([Cache Remote])>]
+let test (context: Protocol.ActionContext) (arguments: string option) =
   let command =
     ""
     |> append_part "run test --"
@@ -89,7 +94,8 @@ export let test (context: Protocol.ActionContext) (arguments: string option) =
     Batchable = false
     Operations = [ shell_op "npm" command ] }
 
-export let run (context: Protocol.ActionContext) (command: string) (arguments: string option) =
+[<export([Cache Local])>]
+let run (context: Protocol.ActionContext) (command: string) (arguments: string option) =
   let command =
     ""
     |> append_part $"run {command} --"
@@ -98,10 +104,3 @@ export let run (context: Protocol.ActionContext) (command: string) (arguments: s
   { PreserveProvenance = Broken
     Batchable = false
     Operations = [ shell_op "npm" command ] }
-
-{ [nameof defaults] = [Default]
-  [nameof dispatch] = [Dispatch; Cache Never]
-  [nameof install] = [Cache Local]
-  [nameof build] = [Cache Remote]
-  [nameof test] = [Cache Remote]
-  [nameof run] = [Cache Local] }

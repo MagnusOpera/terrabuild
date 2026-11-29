@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <UseLocalFScript Condition="'$(UseLocalFScript)' == ''">false</UseLocalFScript>
-    <FScriptVersion Condition="'$(FScriptVersion)' == ''">0.95.2</FScriptVersion>
+    <FScriptVersion Condition="'$(FScriptVersion)' == ''">0.96.0</FScriptVersion>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
@@ -20,8 +20,8 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseLocalFScript)' == 'true'">
-    <ProjectReference Include="../../../FScript/FScript/src/FScript.Language/FScript.Language.fsproj" />
-    <ProjectReference Include="../../../FScript/FScript/src/FScript.Runtime/FScript.Runtime.fsproj" />
+    <ProjectReference Include="../../../FScriptLang/FScript/src/FScript.Language/FScript.Language.fsproj" />
+    <ProjectReference Include="../../../FScriptLang/FScript/src/FScript.Runtime/FScript.Runtime.fsproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -32,6 +32,6 @@
     <PackageReference Include="MagnusOpera.FScript.Extensibility" Version="3.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalFScriptExtensibility)' == 'true'">
-    <ProjectReference Include="../../../FScript/FScript.Extensibility/src/FScript.Extensibility/FScript.Extensibility.fsproj" />
+    <ProjectReference Include="../../../FScriptLang/FScript.Extensibility/src/FScript.Extensibility/FScript.Extensibility.fsproj" />
   </ItemGroup>
 </Project>

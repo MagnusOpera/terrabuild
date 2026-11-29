@@ -5,7 +5,7 @@ title: FScript extensions
 Terrabuild custom extensions are FScript (`.fss`) programs. FScript provides the language; Terrabuild provides a small host protocol that binds target arguments to exported functions and turns their results into executable operations.
 
 :::info FScript language documentation
-If records, options, pipelines, pattern matching, or `export let` are unfamiliar, begin with the [FScript tutorial](https://fscript.magnusopera.io/manual/learn/quickstart). The [FScript manual](https://fscript.magnusopera.io/manual/) documents the language embedded by Terrabuild.
+If records, options, pipelines, pattern matching, or `[<export>] let` are unfamiliar, begin with the [FScript tutorial](https://fscript.magnusopera.io/manual/learn/quickstart). The [FScript manual](https://fscript.magnusopera.io/manual/) documents the language embedded by Terrabuild.
 :::
 
 Legacy compiled F# scripts such as `.fsx` are not supported.
@@ -17,7 +17,8 @@ Terrabuild registers `Protocol.*` record/union types and their constructors for 
 Create a script inside the workspace:
 
 ```fsharp title="tools/extensions/npm-ci.fss"
-export let install (context: {| Directory: string |}) (args: string option) : Protocol.CommandResult =
+[<export([Cache Local])>]
+let install (context: {| Directory: string |}) (args: string option) : Protocol.CommandResult =
   let arguments = args |> Option.defaultValue ""
   let command =
     match arguments with
@@ -32,7 +33,7 @@ export let install (context: {| Directory: string |}) (args: string option) : Pr
           Arguments = command
           ErrorLevel = 0 } ] }
 
-{ [nameof install] = [Cache Local] }
+
 ```
 
 Register it in the workspace:
@@ -57,7 +58,7 @@ The action name `install` resolves to the exported FScript function named `insta
 
 Every extension entrypoint follows the same rules:
 
-1. Declare it with `export let`.
+1. Declare it with `[<export>] let`.
 2. Name its first parameter `context`.
 3. Name remaining parameters exactly like target arguments; matching is case-sensitive.
 4. Use `option<_>` for arguments that callers may omit.
@@ -66,7 +67,8 @@ Every extension entrypoint follows the same rules:
 Context records are structurally typed. Request only the fields the handler uses:
 
 ```fsharp
-export let dispatch (context: {| Command: string |}) (args: string option) =
+[<export>]
+let dispatch (context: {| Command: string |}) (args: string option) =
   // ...
 ```
 
@@ -77,7 +79,8 @@ An omitted optional parameter becomes `None`. An omitted required parameter is a
 Terrabuild first looks for an exported function whose name matches the requested action. If none exists, it uses the single function marked `Dispatch`.
 
 ```fsharp
-export let dispatch (context: {| Command: string |}) (args: string option) : Protocol.CommandResult =
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: {| Command: string |}) (args: string option) : Protocol.CommandResult =
   let arguments = args |> Option.defaultValue ""
   { PlatformSensitivity = None
     PreserveProvenance = Broken
@@ -87,22 +90,25 @@ export let dispatch (context: {| Command: string |}) (args: string option) : Pro
           Arguments = $"{context.Command} {arguments}"
           ErrorLevel = 0 } ] }
 
-{ [nameof dispatch] = [Dispatch; Cache Never] }
+
 ```
 
 With this fallback, `my_extension lint { }` invokes `dispatch` with `context.Command = "lint"`. A script may define at most one dispatch handler.
 
-## The descriptor
+## Export metadata
 
-The script's final expression must be a map from exported function names to lists of discriminated-union flags. Flags are union cases, not strings.
+Attach execution flags directly to the function's export attribute. Flags are `Protocol.ExportFlag` union cases, not strings.
 
 ```fsharp
-{ [nameof defaults] = [Default]
-  [nameof dispatch] = [Dispatch; Cache Never]
-  [nameof build] = [Cache Remote] }
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) (args: string option) =
+    // Return the command result.
+    ...
 ```
 
-`Dispatch` and `Default` select special handlers. Every command handler also needs exactly one cacheability behavior:
+Only static data is permitted inside the attribute. Variables, function calls, operators, and control flow are rejected. Terrabuild reads metadata from FScript's export API and validates it when loading the extension. The script's final expression has no protocol meaning. Bare `[<export>]` supplies an empty flag list; declare a cache policy when the command needs one. Duplicate flags and multiple cache policies on one function are rejected.
+
+`Dispatch` and `Default` select special handlers. Commands can declare one cacheability behavior:
 
 | Flag | Artifact behavior |
 |------|-------------------|
@@ -118,20 +124,21 @@ therefore change whether Terrabuild stores files locally, manages them remotely,
 keeps only an external execution summary, or does not cache them. Set the target's
 `artifacts` attribute when ownership should not be inferred from command order.
 
-Batching is not a descriptor flag. Each invocation reports whether it supports batching through `CommandResult.Batchable`.
+Batching is a command result field. Each invocation reports whether it supports batching through `CommandResult.Batchable`.
 
 ## Optional project defaults
 
 A handler marked `Default` can discover project identity, outputs, and dependencies while Terrabuild constructs the project graph:
 
 ```fsharp
-export let defaults (context: {| Directory: string |}) : Protocol.ProjectInfo =
+[<export([Default])>]
+let defaults (context: {| Directory: string |}) : Protocol.ProjectInfo =
   { Id = None
     DependencyResolution = Some Path
     Outputs = ["dist/**"]
     Dependencies = [] }
 
-{ [nameof defaults] = [Default] }
+
 ```
 
 A script may define at most one default handler. See [`ProjectInfo`](./types#projectinfo) for identity and dependency-resolution semantics.
