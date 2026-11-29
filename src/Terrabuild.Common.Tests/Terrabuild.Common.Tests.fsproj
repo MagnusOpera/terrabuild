@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Errors.fs" />
     <Compile Include="IO.fs" />
     <Compile Include="FS.fs" />
     <Compile Include="Collections.fs" />

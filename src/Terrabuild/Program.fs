@@ -913,7 +913,8 @@ let main _ =
             options.AutoSessionTracking <- true
             options.TracesSampleRate <- 1.0
             options.StackTraceMode <- Sentry.StackTraceMode.Enhanced
-            options.CaptureFailedRequests <- true
+            // Report classified API failures once, rather than every failed HTTP request.
+            options.CaptureFailedRequests <- false
         ) |> ignore
 #endif
 
@@ -941,12 +942,7 @@ let main _ =
             | :? TerrabuildException as ex ->
                 let area = getErrorArea ex
 #if RELEASE
-                let captureException =
-                    match area with
-                    | ErrorArea.External
-                    | ErrorArea.Bug -> true
-                    | _ -> false
-                if captureException then
+                if Errors.shouldReport ex then
                     ex.AddSentryTag("area", $"{area}")
                     Sentry.SentrySdk.CaptureException(ex) |> ignore
 #endif
@@ -959,7 +955,8 @@ let main _ =
 
             | ex ->
 #if RELEASE
-                Sentry.SentrySdk.CaptureException(ex) |> ignore
+                if Errors.shouldReport ex then
+                    Sentry.SentrySdk.CaptureException(ex) |> ignore
 #endif
                 Log.Fatal("Failed with {Exception}", ex)
                 $"{Ansi.Emojis.explosion} {ex}" |> Terminal.writeLine

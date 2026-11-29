@@ -1,7 +1,6 @@
 module Terrabuild.Tests.Scripts.Go
 
 open System
-open FScript.Language
 open FsUnit
 open FsUnitTyped
 open NUnit.Framework
@@ -21,7 +20,9 @@ let ``go defaults require module metadata and discover local replacements`` () =
 [<Test>]
 let ``go defaults reject projects without go mod`` () =
     let context = localContext "build" (fixtureDir "cargo-app")
-    Assert.Throws<EvalException>(Action(fun () -> invokeDefaults "@go" context |> ignore)) |> ignore
+    let error = Assert.Throws<Errors.TerrabuildException>(Action(fun () -> invokeDefaults "@go" context |> ignore)) |> nonNull
+    error.Area |> shouldEqual Errors.ErrorArea.Script
+    error.Message.Contains("requires a go.mod file") |> shouldEqual true
 
 [<Test>]
 let ``go build uses cacheable bin output`` () =

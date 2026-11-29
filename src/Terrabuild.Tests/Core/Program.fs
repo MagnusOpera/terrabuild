@@ -9,6 +9,52 @@ open FsUnitTyped
 open NUnit.Framework
 open Contracts
 
+[<TestCase("let broken = (", "Parse")>]
+[<TestCase("let broken = missing", "Type")>]
+[<TestCase("let broken = 1 / 0", "Script")>]
+let ``script diagnostics are excluded from Sentry through configuration wrappers`` source area =
+    let root = Path.GetTempPath()
+    let error =
+        Assert.Throws<Errors.TerrabuildException>(fun () ->
+            Terrabuild.Scripting.loadScriptFromSourceWithIncludes
+                root root (Path.Combine(root, $"invalid-{Guid.NewGuid():N}.fss")) source (fun _ -> None)
+            |> ignore)
+        |> nonNull
+    Errors.getErrorArea error |> string |> should equal area
+    error.InnerException |> isNull |> should equal false
+    if area <> "Script" then
+        error.Location.IsSome |> should equal true
+        (Errors.dumpKnownException error |> Seq.head).Contains(".fss:") |> should equal true
+    Errors.shouldReport error |> should equal false
+
+    let wrapped =
+        Errors.TerrabuildException(
+            "Configuration failed", Errors.ErrorArea.External,
+            Errors.TerrabuildException("Error while parsing project '.build/toolchain'", Errors.ErrorArea.External, error))
+    Errors.shouldReport wrapped |> should equal false
+    Errors.shouldReport (Exception("Invocation failed", wrapped)) |> should equal false
+
+[<Test>]
+let ``unexpected failures still reach Sentry`` () =
+    let error = InvalidOperationException("Unexpected failure")
+    Errors.shouldReport error |> should equal true
+    Errors.shouldReport (Errors.TerrabuildException("Internal failure", Errors.ErrorArea.Bug))
+    |> should equal true
+    let apiError = Errors.TerrabuildException("API failed", Errors.ErrorArea.Api, error)
+    Errors.shouldReport apiError |> should equal true
+    Errors.shouldReport (Errors.TerrabuildException("Configuration failed", Errors.ErrorArea.External, apiError))
+    |> should equal true
+    let bug = Errors.TerrabuildException("Internal failure", Errors.ErrorArea.Bug, error)
+    Errors.shouldReport (Errors.TerrabuildException("Configuration failed", Errors.ErrorArea.External, bug))
+    |> should equal true
+
+[<Test>]
+let ``known user errors remain excluded from Sentry`` () =
+    for area in [ Errors.ErrorArea.Parse; Errors.ErrorArea.Type; Errors.ErrorArea.Symbol; Errors.ErrorArea.InvalidArg; Errors.ErrorArea.Auth; Errors.ErrorArea.External ] do
+        let error = Errors.TerrabuildException("Invalid input", area)
+        Errors.shouldReport (Errors.TerrabuildException("Configuration failed", Errors.ErrorArea.External, error))
+        |> should equal false
+
 let private buildNodeInfo project target status =
     { Runner.NodeInfo.Provenance = None
       Runner.NodeInfo.Request = Runner.TaskRequest.Exec

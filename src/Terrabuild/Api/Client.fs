@@ -75,13 +75,13 @@ module private Http =
                 raise (ArtifactUnavailableException(path))
             | Some HttpStatusCode.Unauthorized when credentialExchange -> raise (TerrabuildException("Invalid workspace credentials.", ErrorArea.Auth))
             | Some HttpStatusCode.Forbidden when credentialExchange -> raise (TerrabuildException("Workspace access was denied.", ErrorArea.Auth))
-            | _ when credentialExchange -> raiseExternalError "The workspace token exchange failed."
+            | _ when credentialExchange -> raiseApiError "The workspace token exchange failed."
             | status ->
                 Log.Error(exn, "API error: {method} {url}", method, url)
                 match status with
                 | Some HttpStatusCode.Unauthorized -> forwardAuthError("Unauthorized access", exn)
                 | Some HttpStatusCode.Forbidden -> forwardAuthError("Forbidden access", exn)
-                | _ -> forwardExternalError($"Api failed with error {exn.Message}.", exn)
+                | _ -> forwardApiError($"Api failed with error {exn.Message}.", exn)
 
 
     let get<'req, 'resp when 'req: not struct> = request<'req, 'resp> false HttpMethod.Get

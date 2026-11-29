@@ -576,7 +576,7 @@ let private loadProjectDef
                 | Extensions.Success result -> result
                 | Extensions.ScriptNotFound -> raiseSymbolError $"Script {projectType} was not found"
                 | Extensions.TargetNotFound -> ProjectInfo.Default
-                | Extensions.ErrorTarget exn -> forwardExternalError($"Invocation failure of default metadata for extension '{projectType}'", exn)
+                | Extensions.ErrorTarget exn -> forwardError($"Invocation failure of default metadata for extension '{projectType}'", exn)
             match defaults.Id with
             | Some canonicalId -> defaults, canonicalId, $"{projectType}"
             | _ -> defaults, projectId |> String.toLower, SCOPE_PATH
@@ -597,7 +597,7 @@ let private loadProjectDef
                 | Extensions.Success result -> result
                 | Extensions.ScriptNotFound -> raiseSymbolError $"Script {init} was not found"
                 | Extensions.TargetNotFound -> ProjectInfo.Default // NOTE: if no default metadata is exported - this will silently use default configuration, probably emit warning
-                | Extensions.ErrorTarget exn -> forwardExternalError($"Invocation failure of default metadata for extension '{init}'", exn)
+                | Extensions.ErrorTarget exn -> forwardError($"Invocation failure of default metadata for extension '{init}'", exn)
 
             { projectInfo with
                 ProjectInfo.Outputs = projectInfo.Outputs + initProjectInfo.Outputs
@@ -871,10 +871,10 @@ let private finalizeProject repository workspaceDir projectDir evaluationContext
                                 let localValue = Eval.eval evaluationContext localExpr
                                 evaluationContext <- { evaluationContext with Data = evaluationContext.Data |> Map.add localName localValue }
                             with exn ->
-                                forwardExternalError($"Failed to evaluate '{localName}'", exn)
+                                forwardError($"Failed to evaluate '{localName}'", exn)
                         evaluationContext
                     with exn ->
-                        forwardExternalError("Failed to evaluate locals", exn)
+                        forwardError("Failed to evaluate locals", exn)
                 | Error (subscription, signals) ->
                     let unraisedSignals = signals |> String.join ","
                     raiseInvalidArg $"Failed to evaluate '{subscription}': local value '{unraisedSignals}' is not declared."
@@ -1248,14 +1248,14 @@ let read (options: ConfigOptions.Options) =
                                 let loadedProjectIdSignal = hub.GetSignal<Project> (format_project_id SCOPE_NAME projectId)
                                 loadedProjectIdSignal.Set(project)
                             | _ -> ()
-                        with exn -> forwardExternalError($"Error while parsing project '{projectDir}'", exn)))
+                        with exn -> forwardError($"Error while parsing project '{projectDir}'", exn)))
 
         scanProjectDirectories options.MaxConcurrency options.Workspace scanFolder (fun projectDir ->
             let projectFile = projectDir |> FS.relativePath options.Workspace
             try
                 loadProject projectFile
             with exn ->
-                forwardExternalError($"Error while parsing project '{projectFile}'", exn))
+                forwardError($"Error while parsing project '{projectFile}'", exn))
         let status = hub.WaitCompletion()
 
         match status with
@@ -1268,7 +1268,7 @@ let read (options: ConfigOptions.Options) =
             raiseInvalidArg $"Project '{subscription}' has pending operations on '{unraisedSignals}'. Check for circular dependencies."
         | Status.SubscriptionError edi ->
             Log.Fatal(edi.SourceException, "Configuration failed with exception")
-            forwardExternalError("Configuration failed", edi.SourceException)
+            forwardError("Configuration failed", edi.SourceException)
 
 
     let projects = searchProjectsAndApply()

@@ -52,7 +52,7 @@ let internal resolveTargetOperationsWithPlatform
         let executionResult =
             match Extensions.invokeScriptMethod<Terrabuild.ScriptingContracts.CommandResult> optContext.Command parameters (Some step.Script) with
             | Extensions.InvocationResult.Success executionRequest -> executionRequest
-            | Extensions.InvocationResult.ErrorTarget ex -> forwardExternalError($"{contextHash}: Failed to get shell operation (extension error)", ex)
+            | Extensions.InvocationResult.ErrorTarget ex -> forwardError($"{contextHash}: Failed to get shell operation (extension error)", ex)
             | _ -> raiseInvalidArg $"{contextHash}: Failed to get shell operation (extension error)"
 
         transformations.Add {

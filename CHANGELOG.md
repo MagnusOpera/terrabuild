@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Limit Sentry reports to API failures and internal bugs, excluding script and other expected errors.
+
 ## [0.210.0]
 
 - Publish Stable documentation for export attributes and extension metadata.

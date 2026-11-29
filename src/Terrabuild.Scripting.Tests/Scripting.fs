@@ -272,7 +272,7 @@ let failedFScriptCacheEntryCanBeRetried() =
                 "let broken = missing"
                 (fun _ -> None)
             |> ignore)
-        |> should throw typeof<FScript.Language.TypeException>
+        |> should throw typeof<TerrabuildException>
 
         let script =
             Terrabuild.Scripting.loadScriptFromSourceWithIncludes
@@ -363,7 +363,7 @@ let fscriptSandboxExcludesRootGitForReadText() =
         let args = Value.Map (Map [ "context", Value.Object context ])
 
         (fun () -> invocable.Value.Invoke<string option> args |> ignore)
-        |> should throw typeof<FScript.Language.EvalException>)
+        |> should throw typeof<TerrabuildException>)
 
 [<Test>]
 let fscriptSandboxDeniesTraversalBypassToRootGit() =
@@ -404,7 +404,8 @@ let fscriptSandboxDeniesTraversalBypassToRootGit() =
             invocable.Value.Invoke<string option> args |> ignore
             Assert.Fail("Expected denied path access error")
         with
-        | :? FScript.Language.EvalException as exn ->
+        | :? TerrabuildException as exn ->
+            exn.Area |> should equal ErrorArea.Script
             exn.Message.Contains("denied path") |> should equal true)
 
 [<Test>]
@@ -474,7 +475,7 @@ let fscriptRegistryExcludesUngrantedFunctions(expression: string) =
                 source
                 (fun _ -> None)
             |> ignore)
-        |> should throw typeof<FScript.Language.TypeException>)
+        |> should throw typeof<TerrabuildException>)
 
 [<Test>]
 let fscriptPermissionsAllowTaskSpawnAndAwait() =

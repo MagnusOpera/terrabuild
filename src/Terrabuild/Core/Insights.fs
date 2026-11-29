@@ -39,7 +39,7 @@ let private openBrowser (url: string) =
     | true, NonNull uri when uri.Scheme = "https" || (uri.Scheme = "http" && uri.IsLoopback) ->
         try Process.Start(ProcessStartInfo(uri.AbsoluteUri, UseShellExecute = true)) |> ignore
         with _ -> ()
-    | _ -> raiseExternalError "Insights returned an invalid browser URL."
+    | _ -> raiseApiError "Insights returned an invalid browser URL."
 
 let internal client () =
     let handler = new HttpClientHandler(AllowAutoRedirect = false, UseCookies = false)
@@ -52,8 +52,8 @@ let internal request (http: HttpClient) (origin: Uri) (method: HttpMethod) (path
     use response =
         try http.Send(message)
         with
-        | :? HttpRequestException -> raiseExternalError $"Could not reach Insights at {origin.Authority}."
-        | :? OperationCanceledException -> raiseExternalError "The Insights request timed out. Try again."
+        | :? HttpRequestException -> raiseApiError $"Could not reach Insights at {origin.Authority}."
+        | :? OperationCanceledException -> raiseApiError "The Insights request timed out. Try again."
     let content = response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     let json =
         match response.Content.Headers.ContentType with
@@ -69,18 +69,21 @@ let private tryString key (data: JsonElement) =
     | _ -> None
 
 let private requiredString key data =
-    tryString key data |> Option.defaultWith (fun () -> raiseExternalError "Insights returned an invalid response.")
+    tryString key data |> Option.defaultWith (fun () -> raiseApiError "Insights returned an invalid response.")
 
 let private requiredInt key (data: JsonElement) =
     match data.TryGetProperty(key: string) with
     | true, value when value.ValueKind = JsonValueKind.Number -> value.GetInt32()
-    | _ -> raiseExternalError "Insights returned an invalid response."
+    | _ -> raiseApiError "Insights returned an invalid response."
 
 let internal fail status data =
     let message =
         tryString "title" data
         |> Option.defaultValue $"Insights request failed ({int status})."
-    raiseExternalError message
+    match status with
+    | HttpStatusCode.Unauthorized
+    | HttpStatusCode.Forbidden -> raise (TerrabuildException(message, ErrorArea.Auth))
+    | _ -> raiseApiError message
 
 let login noOpen =
     let origin = Api.Endpoint.origin ()

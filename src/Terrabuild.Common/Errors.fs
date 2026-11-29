@@ -10,6 +10,8 @@ type ErrorArea =
     | Symbol
     | InvalidArg
     | External
+    | Api
+    | Script
     | Bug
     | Auth
 
@@ -46,6 +48,31 @@ type TerrabuildException(msg, area, ?innerException: Exception, ?location: Sourc
     member val Location: SourceLocation option = location with get, set
 
 
+let getErrorArea (ex: Exception) =
+    let rec getErrorArea (area: ErrorArea option) (ex: Exception | null) =
+        match ex with
+        | :? TerrabuildException as ex -> getErrorArea (Some ex.Area) ex.InnerException
+        | null -> area |> Option.defaultValue ErrorArea.Bug
+        | :? IOException
+        | :? UnauthorizedAccessException
+        | :? OperationCanceledException ->
+            getErrorArea (area |> Option.orElse (Some ErrorArea.External)) (nonNull ex).InnerException
+        | ex -> getErrorArea area ex.InnerException
+
+    getErrorArea None ex
+
+
+let shouldReport (ex: Exception) =
+    match getErrorArea ex with
+    | ErrorArea.Api
+    | ErrorArea.Bug -> true
+    | _ -> false
+
+// Add context without changing whether the underlying failure is reportable.
+let forwardError(msg, innerException) =
+    TerrabuildException(msg, getErrorArea innerException, innerException) |> raise
+
+
 let raiseInvalidArg(msg) =
     TerrabuildException(msg, ErrorArea.InvalidArg) |> raise
 
@@ -73,6 +100,12 @@ let raiseExternalError(msg) =
 let forwardExternalError(msg, innerException) =
     TerrabuildException(msg, ErrorArea.External, innerException) |> raise
 
+let raiseApiError(msg) =
+    TerrabuildException(msg, ErrorArea.Api) |> raise
+
+let forwardApiError(msg, innerException) =
+    TerrabuildException(msg, ErrorArea.Api, innerException) |> raise
+
 let forwardAuthError(msg, innerException) =
     TerrabuildException(msg, ErrorArea.Auth, innerException) |> raise
 
@@ -99,14 +132,6 @@ let rec dumpKnownException (ex: Exception | null) =
         | _ -> ()
     }
 
-let getErrorArea (ex: Exception) =
-    let rec getErrorArea (area: ErrorArea) (ex: Exception | null) =
-        match ex with
-        | :? TerrabuildException as ex -> getErrorArea ex.Area ex.InnerException
-        | null -> area
-        | _ -> area
-
-    getErrorArea ErrorArea.Bug ex
 
 
 let tryInvoke action =

@@ -11,6 +11,22 @@ open Terrabuild.ScriptingContracts
 open Terrabuild.Expression
 open Errors
 
+let private withScriptErrors action =
+    let fail area message (span: FScript.Language.Span) inner =
+        let location =
+            { File = span.Start.File
+              StartLine = span.Start.Line
+              StartColumn = span.Start.Column
+              EndLine = span.End.Line
+              EndColumn = span.End.Column }
+        raise (TerrabuildException(message, area, inner, location))
+    try action ()
+    with
+    | FScript.Language.ParseException error as ex -> fail ErrorArea.Parse error.Message error.Span ex
+    | FScript.Language.TypeException error as ex -> fail ErrorArea.Type error.Message error.Span ex
+    | FScript.Language.EvalException error as ex -> fail ErrorArea.Script error.Message error.Span ex
+    | :? DivideByZeroException as ex -> raise (TerrabuildException(ex.Message, ErrorArea.Script, ex))
+
 /// Match configuration values to the script's declared parameter types before invoking FScript.
 module private FScriptArguments =
     open FScript.Language
@@ -261,7 +277,8 @@ type Script internal
                                         | _ -> raiseTypeError $"Missing required argument '{parameterName}' for function '{methodName}'")
 
                             let scriptInvokeStartedAt = Stopwatch.GetTimestamp()
-                            let result = FScript.Runtime.ScriptHost.invoke loaded methodName (contextArg :: remainingArgs)
+                            let result =
+                                withScriptErrors (fun () -> FScript.Runtime.ScriptHost.invoke loaded methodName (contextArg :: remainingArgs))
                             Performance.trackScriptInvoke $"{scriptId}:{methodName}" (Stopwatch.GetTimestamp() - scriptInvokeStartedAt)
                             let mappedResult = Conversions.FromFScriptValue(targetType, result)
                             Performance.trackRuntimeInvoke(Stopwatch.GetTimestamp() - invokeStartedAt)
@@ -623,7 +640,7 @@ let rec private loadCachedScript cacheKey load =
         Lazy<Script>(
             (fun () ->
                 let startedAt = Stopwatch.GetTimestamp()
-                let script = load ()
+                let script = withScriptErrors load
                 Performance.trackScriptLoad(Stopwatch.GetTimestamp() - startedAt)
                 script),
             LazyThreadSafetyMode.ExecutionAndPublication)
