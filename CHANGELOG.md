@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Explain automatic identity unlocking on remembered Insights browsers.
+
 ## [0.210.1]
 
 - Limit Sentry reports to API failures and internal bugs, excluding script and other expected errors.

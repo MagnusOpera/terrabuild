@@ -9,9 +9,9 @@ walks new accounts through artifact identity setup. Save your personal Recovery
 Kit in a password manager, download it, or print it, then confirm that it is saved.
 Your recovery key is generated in your browser and is never sent to Insights.
 
-If the browser is locked, enter the recovery key from your kit. Approving the
-CLI request transfers your account bundle encrypted to that request's temporary
-key. Terrabuild stores the identity in macOS Keychain, Windows Credential Manager,
+A remembered browser unlocks your identity automatically after normal sign-in.
+On a new browser, enter the recovery key once to connect it. Approving the CLI
+request transfers your account bundle encrypted to that request's temporary key. Terrabuild stores the identity in macOS Keychain, Windows Credential Manager,
 or Linux Secret Service. On Linux, install `secret-tool` and unlock your desktop
 keyring. Repeat the same sign-in flow on another machine to use the same identity.
 

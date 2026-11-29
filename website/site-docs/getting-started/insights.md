@@ -52,8 +52,10 @@ receives Terrabuild data.
 ## 2. Initialize the workspace and approve users
 
 Link the repository in Insights. Complete your account identity setup and save
-the Recovery Kit when prompted. In workspace **Security**, unlock your artifact
-identity and choose **Initialize sharing** as the workspace Owner.
+the Recovery Kit when prompted. Your identity unlocks automatically while signed
+in on a remembered browser. On a new browser, enter the recovery key once to
+connect it. The workspace Owner can then open **Security** and choose
+**Initialize sharing**.
 
 Other users complete their own account setup. A decrypting Owner or Admin opens
 **Security** and selects **Grant access** beside the user's account.
@@ -72,7 +74,7 @@ OS credential store. No device enrollment or per-device key management is needed
 
 ## 3. Provision CI
 
-A workspace Owner or Admin opens **Security**, unlocks their artifact identity,
+A workspace Owner or Admin signs in on a connected browser, opens **Security**,
 and selects **Create CI token**. Choose a name and whether the job may publish.
 The browser generates the token locally, proves possession of its derived
 wrapping and signing keys, registers it, and grants workspace access.
