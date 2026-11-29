@@ -4,7 +4,11 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.210.1]
+
 - Limit Sentry reports to API failures and internal bugs, excluding script and other expected errors.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.210.0...v0.210.1
 
 ## [0.210.0]
 
