@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.210.0]
+
 - Publish Stable documentation for export attributes and extension metadata.
 - Declare extension execution flags directly on FScript export attributes; trailing descriptor maps are no longer supported.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.209.2...v0.210.0
 
 ## [0.209.2]
 
