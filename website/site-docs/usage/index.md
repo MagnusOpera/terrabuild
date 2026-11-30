@@ -18,7 +18,7 @@ Use the Terrabuild CLI to run targets, inspect build decisions, compare changes,
 | Explore the graph visually | [console](./console) | Open the local web console. |
 | Reset local caches | [clear](./clear) | Remove selected local cache data. |
 | Reclaim cache space | [prune](./prune) | Remove local cache entries older than an access-age threshold. |
-| Connect shared cache and Insights | [login](./login) | Save an Insights workspace connection on this machine or CI runner. |
+| Connect a CI job to Insights | [login](./login#sign-in-to-a-ci-job) | Sign in with the workspace's CI token to use shared cache and Insights features. |
 | Sign in with an Insights account | [insights login](./login#sign-in-with-an-insights-account) | Approve browser sign-in and save your account identity in the OS credential store. |
 | Remove a workspace token connection | [logout](./logout) | Delete saved workspace token credentials. |
 | Check the installed binary | [version](./version) | Print the installed Terrabuild version. |
@@ -71,7 +71,11 @@ Different filters are combined: a project must satisfy each supplied filter. Dep
 terrabuild run build test -w ./repo -p api web -c Release -e staging -v version=1.2.3
 ```
 
-`scaffold` and `console` also accept `--workspace` (`-w`); see their pages for workspace behavior. For `login`, `--workspace` is an Insights workspace ID, not a filesystem path.
+`scaffold` and `console` also accept `--workspace` (`-w`). See their command pages for details.
+
+When you omit `--workspace` from `terrabuild login`, it reads `workspace.id` from the nearest
+`WORKSPACE` file. To override it or log in from outside a workspace, pass `--workspace <id>`
+with the Insights workspace ID.
 
 ## Common patterns
 
@@ -81,4 +85,5 @@ terrabuild run build test -w ./repo -p api web -c Release -e staging -v version=
 - Use `terrabuild impact <target> --base <sha> --out <file>` to compute impacted targets from a stored base graph.
 - Use `terrabuild compare --before <report.json> --after <report.json>` to explain cache-key changes between saved debug runs without an Insights connection.
 - Use `terrabuild logs <target>` when you only need the stored logs for a target.
-- Use `terrabuild login` once per machine or CI environment to enable shared cache and Insights-backed features.
+- Use `terrabuild insights login` for browser sign-in on your machine.
+- In each CI job, pipe the workspace token to `terrabuild login`. Run it inside a workspace with `workspace.id` configured or supply `--workspace <id>`.

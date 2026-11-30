@@ -224,12 +224,12 @@ with
 
 [<RequireQualifiedAccess>]
 type LoginArgs =
-    | [<ExactlyOnce>] Workspace of id:string
+    | [<Unique>] Workspace of id:string
 with
     interface IArgParserTemplate with
         member this.Usage =
             match this with
-            | Workspace _ -> "Workspace Id to connect to"
+            | Workspace _ -> "Workspace ID to connect to. Defaults to workspace.id in WORKSPACE."
 
 [<RequireQualifiedAccess>]
 type LogoutArgs =

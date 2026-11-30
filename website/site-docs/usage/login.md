@@ -31,13 +31,26 @@ the resulting token as the job's
 `TERRABUILD_TOKEN` secret. This is the only required Insights secret; no master
 key, separate signing key, or personal recovery key belongs in CI.
 
+Run this from the workspace root or a subdirectory to use `workspace.id` from
+the nearest `WORKSPACE` file.
+
+```bash
+printf '%s\n' "$TERRABUILD_TOKEN" | terrabuild login
+```
+
+Pass `--workspace <id>` to override the configured ID or to log in from outside
+a workspace. Use the explicit form on older Terrabuild versions that require it.
+
 ```bash
 printf '%s\n' "$TERRABUILD_TOKEN" | terrabuild login --workspace "$WORKSPACE_ID"
 ```
 
+If you omit `--workspace`, login fails before reading the token when `WORKSPACE`
+is missing or `workspace.id` is unset or blank. The workspace ID must match the
+token and the workspace the job builds.
+
 The CLI reads the token from stdin, not automatically from the environment.
-`--token` and `--masterkey` are not supported. The workspace ID must match the
-token and the repository's `WORKSPACE`. Login is required in each CI job.
+`--token` and `--masterkey` are not supported. Login is required in each CI job.
 
 On GitHub Actions, Terrabuild detects `GITHUB_ACTIONS=true` and uses a private
 credential directory under `RUNNER_TEMP` across job steps. On other providers,

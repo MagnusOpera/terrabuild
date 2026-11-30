@@ -729,3 +729,43 @@ let ``CLI defaults to one retry and rejects negative retry counts`` () =
     let negative = parse [| "run"; "build"; "--max-retries"; "-1" |]
     let error = Assert.Throws<Errors.TerrabuildException>(fun () -> Program.getMaxRetries negative |> ignore) |> nonNull
     error.Message |> should equal "--max-retries must be non-negative."
+
+let private parseLogin inputs =
+    let parser = ArgumentParser.Create<TerrabuildArgs>(programName = "terrabuild")
+    parser.ParseCommandLine(inputs = inputs).GetResult(TerrabuildArgs.Login)
+
+[<Test>]
+let ``CLI login uses the workspace file in a parent directory`` () =
+    withTempDir (fun root ->
+        let nested = Directory.CreateDirectory(Path.Combine(root, "nested")).FullName
+        File.WriteAllText(Path.Combine(root, "WORKSPACE"), "workspace { id = \"from-file\" }")
+        let args = parseLogin [| "login" |]
+        Program.resolveLoginWorkspace root args |> should equal "from-file"
+        Program.resolveLoginWorkspace nested args |> should equal "from-file")
+
+[<Test>]
+let ``CLI login uses an explicit workspace ID without reading the file`` () =
+    withTempDir (fun root ->
+        let args = parseLogin [| "login"; "--workspace"; "explicit" |]
+        Program.resolveLoginWorkspace root args |> should equal "explicit"
+        File.WriteAllText(Path.Combine(root, "WORKSPACE"), "workspace { id = \"from-file\" }")
+        Program.resolveLoginWorkspace root args |> should equal "explicit")
+
+[<TestCase("workspace {}")>]
+[<TestCase("workspace { id = \" \" }")>]
+[<TestCase("target build {}")>]
+let ``CLI login rejects a workspace file without an ID`` (contents: string) =
+    withTempDir (fun root ->
+        let path = Path.Combine(root, "WORKSPACE")
+        File.WriteAllText(path, contents)
+        let args = parseLogin [| "login" |]
+        let error = Assert.Throws<Errors.TerrabuildException>(fun () -> Program.resolveLoginWorkspace root args |> ignore) |> nonNull
+        error.Message |> should equal $"No workspace ID declared in '{path}'. Set workspace.id or pass --workspace <id>.")
+
+[<Test>]
+let ``CLI login requires a workspace file when the ID is omitted`` () =
+    withTempDir (fun root ->
+        Directory.CreateDirectory(Path.Combine(root, "WORKSPACE")) |> ignore
+        let args = parseLogin [| "login" |]
+        let error = Assert.Throws<Errors.TerrabuildException>(fun () -> Program.resolveLoginWorkspace root args |> ignore) |> nonNull
+        error.Message |> should equal "No WORKSPACE file found. Pass --workspace <id> or run login from a workspace.")

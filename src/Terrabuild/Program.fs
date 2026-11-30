@@ -240,10 +240,23 @@ AppDomain.CurrentDomain.ProcessExit.Add(fun _ -> cleanup())
 
 
 let rec findWorkspace dir =
-    if FS.combinePath dir "WORKSPACE" |> IO.exists then
+    if FS.combinePath dir "WORKSPACE" |> File.Exists then
         Some dir
     else
         dir |> FS.parentDirectory |> Option.bind findWorkspace
+
+let internal resolveLoginWorkspace dir (loginArgs: ParseResults<LoginArgs>) =
+    match loginArgs.TryGetResult(LoginArgs.Workspace) with
+    | Some id -> id
+    | None ->
+        let root =
+            findWorkspace dir
+            |> Option.defaultWith (fun () -> raiseInvalidArg "No WORKSPACE file found. Pass --workspace <id> or run login from a workspace.")
+        let path = FS.combinePath root "WORKSPACE"
+        let config = path |> IO.readTextFile |> Terrabuild.Configuration.FrontEnd.Workspace.parseWithSource path
+        config.Workspace.Id
+        |> Option.filter (fun id -> not (String.IsNullOrWhiteSpace(id)))
+        |> Option.defaultWith (fun () -> raiseInvalidArg $"No workspace ID declared in '{path}'. Set workspace.id or pass --workspace <id>.")
 
 let internal runWithFailureDiagnostic writeDiagnostic action =
     try
@@ -854,8 +867,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
         0
 
     let login (loginArgs: ParseResults<LoginArgs>) =
-        let workspaceId = loginArgs.GetResult(LoginArgs.Workspace)
-        WorkspaceVault.loginCi workspaceId
+        resolveLoginWorkspace (currentDir()) loginArgs |> WorkspaceVault.loginCi
         0
 
     let logout (logoutArgs: ParseResults<LogoutArgs>) =
