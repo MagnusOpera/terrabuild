@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Publish the Terrabuild v0.211.0 documentation in Stable.
+
 ## [0.211.0]
 
 - Retry failed targets only when their commands are safe to replay or target configuration opts in, and report retry eligibility in diagnostics and Insights.
