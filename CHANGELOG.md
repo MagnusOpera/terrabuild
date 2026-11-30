@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Publish the Terrabuild v0.211.1 documentation in Stable.
+
 ## [0.211.1]
 
 - Publish the Terrabuild v0.211.0 documentation in Stable.
