@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.211.1]
+
 - Publish the Terrabuild v0.211.0 documentation in Stable.
 - Allow automatic retries for Docker build and push, npm/pnpm/Yarn build and test, Sentry sourcemaps, Terraform workspace selection, and the no-op extension.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.0...v0.211.1
 
 ## [0.211.0]
 
