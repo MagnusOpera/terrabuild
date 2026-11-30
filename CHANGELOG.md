@@ -4,11 +4,15 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.210.2]
+
 - Automatically retry failed tasks once; configure additional attempts with `--max-retries` or disable them with `--max-retries 0`.
 - Record retry attempts, timing, exit codes, outcomes, and associated logs in debug diagnostics.
 - Report retries and attempt timing to Insights even when debug diagnostics are disabled.
 - Update Stable documentation for task retries and Insights attempt reporting.
 - Explain automatic identity unlocking on remembered Insights browsers.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.210.1...v0.210.2
 
 ## [0.210.1]
 
