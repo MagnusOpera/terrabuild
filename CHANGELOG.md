@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.211.2]
+
 - Let `terrabuild login` use the workspace ID from `WORKSPACE` when `--workspace` is omitted.
 - Publish the Terrabuild v0.211.1 documentation in Stable.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.1...v0.211.2
 
 ## [0.211.1]
 
