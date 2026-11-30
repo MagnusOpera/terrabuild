@@ -23,5 +23,5 @@ Use extension configuration in:
 - `WORKSPACE` for shared defaults
 - `PROJECT` for project-specific overrides
 
-Each command page below documents one action and its arguments.
+Each command page documents its arguments and shows whether the extension declares the command idempotent. Terrabuild uses that declaration to derive [automatic retry eligibility](../usage/run.md#automatic-retries) for targets.
 For custom extensions, see [Extensibility](/docs/extensibility).

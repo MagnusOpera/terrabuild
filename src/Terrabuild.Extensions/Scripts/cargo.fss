@@ -30,7 +30,7 @@ let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <title>Build project.</title>
 /// <param name="profile" default="dev" example="&quot;release&quot;">Cargo profile name (lowercase, for example `release`).</param>
 /// <param name="args" default="" example="&quot;--keep-going&quot;">Extra `cargo build` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let build (context: Protocol.ActionContext) (profile: string option) (args: string option) =
   let command =
     ""
@@ -47,7 +47,7 @@ let build (context: Protocol.ActionContext) (profile: string option) (args: stri
 /// <summary>Runs tests with `cargo test`.</summary>
 /// <param name="profile" default="dev" example="&quot;release&quot;">Cargo profile name (lowercase, for example `release`).</param>
 /// <param name="args" default="" example="&quot;--blame-hang&quot;">Extra `cargo test` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let test (context: Protocol.ActionContext) (profile: string option) (args: string option) =
   let command =
     ""

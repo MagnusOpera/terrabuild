@@ -431,6 +431,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -479,6 +480,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -533,6 +535,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": false,
       "batchId": "B3A239BE0F01C8CAE33FB49EA7FDBA75ABD74844D95081C98975BCFC06DFAD52",
       "action": "exec",
       "actionReason": "forced-cli",
@@ -606,6 +609,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": false,
       "batchId": "B3A239BE0F01C8CAE33FB49EA7FDBA75ABD74844D95081C98975BCFC06DFAD52",
       "action": "exec",
       "actionReason": "forced-cli",
@@ -676,6 +680,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -765,6 +770,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "batchId": "3A0811FD3510D3F3E27FE000E63D00452C8F5E76F94504010BF30CAFA0DA284F",
       "action": "exec",
       "actionReason": "forced-cli",
@@ -828,6 +834,7 @@
       "artifacts": "none",
       "build": "always",
       "batchMode": "single",
+      "retryable": false,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -877,6 +884,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "batchId": "3A0811FD3510D3F3E27FE000E63D00452C8F5E76F94504010BF30CAFA0DA284F",
       "action": "exec",
       "actionReason": "forced-cli",
@@ -1009,6 +1017,7 @@
       "artifacts": "none",
       "build": "always",
       "batchMode": "single",
+      "retryable": false,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -1066,6 +1075,7 @@
       "artifacts": "none",
       "build": "always",
       "batchMode": "single",
+      "retryable": false,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -1121,6 +1131,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -1168,6 +1179,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -1215,6 +1227,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],
@@ -1268,7 +1281,8 @@
       "operationHashes": [
         "CD04EB5A6217B557E0ED0E8D22220D6FD64B960CCFC59A4B958FF3D2ECED8D28",
         "F375EA266E68987D0EE5A0E9FE014A443669D8A7F0A958B13AAC0DD7E63ECA42"
-      ]
+      ],
+      "retryable": true
     },
     {
       "id": "B3A239BE0F01C8CAE33FB49EA7FDBA75ABD74844D95081C98975BCFC06DFAD52",
@@ -1282,7 +1296,8 @@
       "operationHashes": [
         "D532B28CB3189404F0F3D8D659C6F83637C10604CB3906C27085A3FFB9B46E0F",
         "F725AF76CD3177EF8C2743C3AB8D8032010FA678AF80D22509798298642814ED"
-      ]
+      ],
+      "retryable": false
     }
   ],
   "results": [

@@ -454,6 +454,12 @@ let private getScriptFlags (method: string) (script: Script option) =
         | Some resolvedMethod -> script.TryGetFunctionFlags(resolvedMethod)
         | _ -> None
 
+let isScriptCommandIdempotent (command: string) (script: Script) =
+    script.TryGetFunctionFlags(command)
+    |> Option.exists (fun flags ->
+        List.contains ExportFlag.Idempotent flags
+        && not (List.contains ExportFlag.Dispatch flags))
+
 let getScriptCacheability (method: string) (script: Script option) =
     let cacheFlag =
         getScriptFlags method script

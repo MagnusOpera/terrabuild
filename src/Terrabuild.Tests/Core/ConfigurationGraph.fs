@@ -272,6 +272,7 @@ let private recordedImpactGraph (pipeline: PipelineStages) : Contracts.CommitGra
               PhaseDependencies = Set.toList node.PhaseDependencies
               Transformations = []
               TargetHashResolved = Some node.Provenance.IsSome
+              Retryable = None
               Artifacts = string node.Artifacts
               Build = string node.Build
               Batch = string node.Batch
@@ -468,6 +469,45 @@ let private assertKnownErrorContainsAll (expectedMessages: string list) action =
 
 let private assertKnownErrorContains (expected: string) action =
     assertKnownErrorContainsAll [ expected ] action
+
+[<Test>]
+let ``retry eligibility follows named exports and target override precedence`` () =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" """
+workspace {}
+target safe {}
+target fallback {}
+target mixed {}
+target inherited { retryable = true }
+target disabled { retryable = true }
+target enabled { retryable = false }
+"""
+        writeFile workspace "PROJECT" """
+project app { @shell {} }
+target safe { @null fake {} }
+target fallback { @null unknown {} }
+target mixed {
+  @null fake {}
+  @null unknown {}
+}
+target inherited { @shell echo {} }
+target disabled {
+  retryable = false
+  @null fake {}
+}
+target enabled {
+  retryable = true
+  @shell echo {}
+}
+"""
+        let expected = Map [ "safe", true; "fallback", false; "mixed", false
+                             "inherited", true; "disabled", false; "enabled", true ]
+        let stages = runPipeline (baseOptions workspace (expected |> Map.keys |> Set.ofSeq))
+        stages.ResolvedGraph.Nodes
+        |> Map.values
+        |> Seq.map (fun node -> node.Target, node.Retryable)
+        |> Map.ofSeq
+        |> shouldEqual (expected |> Map.map (fun _ -> Some)))
 
 [<Test>]
 let ``Build group is available as a predefined variable`` () =
@@ -1119,8 +1159,9 @@ target build {
 
         node.Operations.Head.Arguments |> should equal node.ProjectHash)
 
-[<Test>]
-let ``Configuration pipeline creates single batch with all projects`` () =
+[<TestCase(true)>]
+[<TestCase(false)>]
+let ``Configuration pipeline creates single batch and respects member retry eligibility`` retryable =
     withTempWorkspace (fun workspace ->
         writeFile workspace "WORKSPACE" """
 workspace {}
@@ -1145,11 +1186,13 @@ target build {
 """
         writeDotnetProject workspace "src/b" "b" []
 
-        writeFile workspace "src/c/PROJECT" """
-project c { @dotnet {} }
-target build {
-  @dotnet build {}
-}
+        let retryableValue = if retryable then "true" else "false"
+        writeFile workspace "src/c/PROJECT" $"""
+project c {{ @dotnet {{}} }}
+target build {{
+  retryable = {retryableValue}
+  @dotnet build {{}}
+}}
 """
         writeDotnetProject workspace "src/c" "c" []
 
@@ -1160,6 +1203,7 @@ target build {
         let (batchId, members) = stages.FinalGraph.Batches |> Seq.head |> (|KeyValue|)
         members |> should equal (Set [ "workspace/path#src/a:build"; "workspace/path#src/b:build"; "workspace/path#src/c:build" ])
         let batchNode = stages.FinalGraph.Nodes[batchId]
+        batchNode.Retryable |> shouldEqual (Some retryable)
         batchNode.Operations.Head.Arguments.Contains(".slnx") |> should equal true)
 
 [<Test>]
@@ -1924,6 +1968,7 @@ let ``Action evaluation fails closed when dependencies cannot be fulfilled`` () 
               TargetHash = $"target-{id}"
               ClusterHash = None
               Node.CanReuseCache = true
+              Node.Retryable = None
               Provenance = None
               Operations = []
               EvaluationInputs = []

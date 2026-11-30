@@ -326,6 +326,7 @@ and private Descriptor =
             let decodeFlag = function
                 | FScript.Language.VUnionCase("Protocol.ExportFlag", "Dispatch", None) -> ExportFlag.Dispatch
                 | FScript.Language.VUnionCase("Protocol.ExportFlag", "Default", None) -> ExportFlag.Default
+                | FScript.Language.VUnionCase("Protocol.ExportFlag", "Idempotent", None) -> ExportFlag.Idempotent
                 | FScript.Language.VUnionCase("Protocol.ExportFlag", "Cache", Some(FScript.Language.VUnionCase("Protocol.Cacheability", policy, None))) ->
                     match policy with
                     | "Never" -> ExportFlag.Cache Cacheability.Never

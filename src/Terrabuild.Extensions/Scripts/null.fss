@@ -12,7 +12,7 @@ let dispatch (context: Protocol.ActionContext) =
     PreserveProvenance = Unaffected
     Batchable = false
     Operations = [] }
-[<export([Cache Never])>]
+[<export([Cache Never; Idempotent])>]
 let fake (context: Protocol.ActionContext) =
   { PlatformSensitivity = Some Portable
     PreserveProvenance = Unaffected

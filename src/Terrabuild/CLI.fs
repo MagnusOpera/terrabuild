@@ -81,7 +81,7 @@ with
             | Project _ -> "Select projects by identifier or workspace-relative path."
             | Force -> "Ignore cache when building target."
             | Retry -> "Retry failed cached tasks."
-            | Max_Retries _ -> "Maximum additional attempts for failed tasks (default: 1; 0 disables retries)."
+            | Max_Retries _ -> "Maximum additional attempts for failed retryable tasks (default: 1; 0 disables retries)."
             | Restore -> "Restore cached outputs of explicitly selected targets."
             | Parallel _ -> "Max parallel build concurrency (default to number of processors)."
             | Local_Only -> "Use local cache only."

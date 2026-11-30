@@ -28,7 +28,7 @@ let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <summary>Invokes `gradle assemble` for the chosen configuration.</summary>
 /// <param name="configuration" default="Debug" example="&quot;Release&quot;">Build configuration.</param>
 /// <param name="args" default="" example="&quot;--scan&quot;">Extra `gradle assemble` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let build (context: Protocol.ActionContext) (configuration: string option) (args: string option) =
   let configuration = configuration |> with_configuration
   let args = args |> Helpers.with_args

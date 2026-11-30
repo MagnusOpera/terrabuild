@@ -19,6 +19,7 @@ type Command = {
     mutable Title: string option
     Cacheability: string option
     Batchability: bool
+    IsIdempotent: bool
     PlatformSensitivity: string
     mutable Summary: string
     mutable Parameters: Parameter list
@@ -324,6 +325,7 @@ let private buildScriptExtension (scriptPath: string) : Extension =
         let flags = flags |> List.map (function
             | Terrabuild.ScriptingContracts.ExportFlag.Dispatch -> "dispatch"
             | Terrabuild.ScriptingContracts.ExportFlag.Default -> "default"
+            | Terrabuild.ScriptingContracts.ExportFlag.Idempotent -> "idempotent"
             | Terrabuild.ScriptingContracts.ExportFlag.Cache policy -> string policy |> fun name -> name.ToLowerInvariant())
         name, flags)
 
@@ -418,12 +420,14 @@ let private buildScriptExtension (scriptPath: string) : Extension =
                     fromFunctionOrder
 
             let batchability, platformSensitivity = functionProperties[functionName]
+            let isDispatch = flags |> List.contains "dispatch"
             { Name = commandName
-              IsDispatch = flags |> List.contains "dispatch"
+              IsDispatch = isDispatch
               Weight = None
               Title = commandDoc.Title
               Cacheability = toCacheability flags
               Batchability = batchability |> Option.defaultWith (fun () -> flags |> List.contains "batchable")
+              IsIdempotent = not isDispatch && List.contains "idempotent" flags
               PlatformSensitivity = commandDoc.PlatformSensitivity |> Option.defaultValue platformSensitivity
               Summary = commandDoc.Summary |> Option.defaultValue ""
               Parameters = commandParameters })
@@ -529,6 +533,10 @@ let writeCommand extensionDir (command: Command) (batchCommand: Command option) 
         if command.Batchability then "yes"
         else "no"
 
+    let idempotencyInfo =
+        if command.IsIdempotent then "Yes"
+        else "No"
+
     match command.Name with
     | "defaults" -> ()
     | _ ->
@@ -574,12 +582,13 @@ let writeCommand extensionDir (command: Command) (batchCommand: Command option) 
                 "}"
             "```"
 
-            "## Caching and batching"
+            "## Execution settings {#caching-and-batching}"
             ""
             "| Setting | Value |"
             "|---------|-------|"
             $"| Cache mode | {cacheInfo} |"
             $"| Batchable | {batchInfo} |"
+            $"| [Idempotent](../../usage/run.md#automatic-retries) | {idempotencyInfo} |"
             $"| [Platform sensitivity](../../getting-started/caching.md#execution-platform) | {command.PlatformSensitivity} |"
             ""
 

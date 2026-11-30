@@ -22,6 +22,7 @@ let private buildNode id dependencies phase action artifacts build required =
       Node.TargetHash = id
       Node.ClusterHash = None
       Node.CanReuseCache = true
+      Node.Retryable = None
       GraphDef.Node.Provenance = None
       Node.Operations = []
       Node.EvaluationInputs = []

@@ -35,7 +35,7 @@ let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <summary>Initializes Terraform providers and backend.</summary>
 /// <param name="config" default="" example="&quot;backend.prod.config&quot;">Backend config file.</param>
 /// <param name="args" default="" example="&quot;-upgrade&quot;">Extra `terraform init` arguments.</param>
-[<export([Cache Local])>]
+[<export([Cache Local; Idempotent])>]
 let init (context: Protocol.ActionContext) (config: string option) (args: string option) =
   let config = config |> Helpers.map_value (fun value -> $"-backend-config={value}")
   let args = args |> Helpers.with_args
@@ -55,7 +55,7 @@ let init (context: Protocol.ActionContext) (config: string option) (args: string
 /// <summary>Validates configuration before planning/applying.</summary>
 /// <title>Generate plan file.</title>
 /// <param name="args" default="" example="&quot;-no-color&quot;">Extra `terraform validate` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let validate (context: Protocol.ActionContext) (args: string option) =
   let preservation = if Option.isNone args then Unaffected else Broken
   let args = args |> Helpers.with_args
@@ -98,7 +98,7 @@ let select (context: Protocol.ActionContext) (workspace: string option) (create:
 /// <title>Generate plan file.</title>
 /// <param name="variables" default="" example="{ configuration: &quot;Release&quot; }">Variables passed as `-var` assignments.</param>
 /// <param name="args" default="" example="&quot;-no-color&quot;">Extra `terraform plan` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let plan (context: Protocol.ActionContext) (variables: string map option) (args: string option) =
   let vars = format_vars variables
   let args = args |> Helpers.with_args

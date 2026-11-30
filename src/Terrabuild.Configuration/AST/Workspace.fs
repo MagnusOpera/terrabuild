@@ -20,6 +20,7 @@ type TargetBlock =
       DependsOn: Set<string> option
       Build: Expr option
       Cache: Expr option
+      Retryable: Expr option
       Batch: Expr option
       Phase: Expr option
       Lock: Expr option

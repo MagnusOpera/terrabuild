@@ -138,6 +138,7 @@ let dispatch (context: Protocol.ActionContext) =
 
 - `Dispatch` selects the fallback command handler.
 - `Default` selects the project-metadata handler.
+- `Idempotent` declares that a named command can safely run again after a partial failure.
 - `Cache Never`, `Cache Local`, `Cache External`, and `Cache Remote` specify command cacheability.
 
 Only one function may be marked `Dispatch`, and only one may be marked `Default`. Each function can declare at most one cache policy. Metadata must contain static `Protocol.ExportFlag` values; no expected-type registration or trailing descriptor map is required.

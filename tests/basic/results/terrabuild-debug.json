@@ -71,6 +71,7 @@
       "artifacts": "none",
       "build": "always",
       "batchMode": "single",
+      "retryable": false,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],

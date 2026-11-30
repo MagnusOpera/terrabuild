@@ -127,6 +127,11 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
             let targetHash = targetContent |> Hash.sha256strings
 
             let cache = targetConfig.Cache |> Option.defaultValue cachable
+            let retryable =
+                targetConfig.Retryable
+                |> Option.defaultWith (fun () ->
+                    targetConfig.Steps
+                    |> List.forall (fun step -> Extensions.isScriptCommandIdempotent step.Command step.Script))
             let targetOutput =
                 if cache = ArtifactMode.None then Set.empty
                 else targetConfig.Outputs
@@ -144,6 +149,7 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
                     Outputs = targetOutput
                     ClusterHash = targetClusterHash
                     CanReuseCache = canReuseCache
+                    Retryable = Some retryable
                     TargetHash = targetHash }
 
             if allNodes.TryAdd(nodeId, node) |> not then raiseBugError "Unexpected graph resolving race"

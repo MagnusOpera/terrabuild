@@ -14,6 +14,7 @@ type BuildGraphNode = {
     PhaseDependencies: string list
     Transformations: ProvenanceTransformation list
     TargetHashResolved: bool option
+    Retryable: bool option
     Artifacts: string
     Build: string
     Batch: string

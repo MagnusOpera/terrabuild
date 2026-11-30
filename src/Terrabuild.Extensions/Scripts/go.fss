@@ -112,7 +112,7 @@ let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <summary>Installs packages with `go install`.</summary>
 /// <param name="packages" default="[ &quot;./...&quot; ]" example="[ &quot;golang.org/x/tools/cmd/stringer@latest&quot; ]">Packages to install.</param>
 /// <param name="args" default="" example="&quot;-race&quot;">Extra `go install` arguments.</param>
-[<export([Cache Local])>]
+[<export([Cache Local; Idempotent])>]
 let install (context: Protocol.ActionContext) (packages: string list option) (args: string option) =
   let batchable = can_batch packages args
   let arguments = Helpers.with_args args
@@ -137,7 +137,7 @@ let install (context: Protocol.ActionContext) (packages: string list option) (ar
 /// <param name="packages" default="[ &quot;./...&quot; ]" example="[ &quot;./cmd/api&quot; ]">Packages to build.</param>
 /// <param name="output" default="bin/" example="&quot;dist/&quot;">Output path passed to `-o`; use an empty string for native Go output behavior.</param>
 /// <param name="args" default="" example="&quot;-trimpath&quot;">Extra `go build` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let build (context: Protocol.ActionContext) (packages: string list option) (output: string option) (args: string option) =
   let batchable = can_batch packages args && Option.isNone output
   let operations =
@@ -160,7 +160,7 @@ let build (context: Protocol.ActionContext) (packages: string list option) (outp
 /// <summary>Runs package tests with `go test`.</summary>
 /// <param name="packages" default="[ &quot;./...&quot; ]" example="[ &quot;./internal/...&quot; ]">Packages to test.</param>
 /// <param name="args" default="" example="&quot;-race -count=1&quot;">Extra `go test` arguments.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let test (context: Protocol.ActionContext) (packages: string list option) (args: string option) =
   let batchable = can_batch packages args
   let operations =

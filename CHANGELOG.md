@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Retry failed targets only when their commands are safe to replay or target configuration opts in, and report retry eligibility in diagnostics and Insights.
+
 ## [0.210.2]
 
 - Automatically retry failed tasks once; configure additional attempts with `--max-retries` or disable them with `--max-retries 0`.

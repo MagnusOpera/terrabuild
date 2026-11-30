@@ -19,6 +19,7 @@ let private node id phase =
       Node.TargetHash = id
       Node.ClusterHash = None
       Node.CanReuseCache = true
+      Node.Retryable = None
       GraphDef.Node.Provenance = None
       Node.Operations = []
       Node.EvaluationInputs = []

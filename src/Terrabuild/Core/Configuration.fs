@@ -43,6 +43,7 @@ type Target = {
     DependsOn: string set
     Outputs: string set
     Cache: ArtifactMode option
+    Retryable: bool option
     EvaluationInputs: EvaluationInput list
     EnvironmentSensitive: bool option
     Steps: TargetStep list
@@ -215,6 +216,7 @@ let private buildDeclaredTargetHash (target: AST.Project.TargetBlock) =
         Outputs = target.Outputs |> normalizeExpr
         Build = target.Build |> normalizeExpr
         Cache = target.Cache |> normalizeExpr
+        Retryable = None
         Batch = target.Batch |> normalizeExpr
         Phase = None
         Lock = None
@@ -252,7 +254,7 @@ let private buildEvaluationInputs
     (target: AST.Project.TargetBlock)
     (extensions: Map<string, AST.ExtensionBlock>) =
     let directDependencies =
-        let targetDependencies = Dependencies.reflectionFind { target with EnvironmentSensitive = None }
+        let targetDependencies = Dependencies.reflectionFind { target with EnvironmentSensitive = None; Retryable = None }
         target.Steps
         |> Seq.choose (fun step -> extensions |> Map.tryFind step.Extension)
         |> Seq.map Dependencies.reflectionFind
@@ -664,6 +666,7 @@ let private loadProjectDef
                 let build = targetBlock.Build |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.Build)
                 let dependsOn = targetBlock.DependsOn |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.DependsOn)
                 let cache = targetBlock.Cache |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.Cache)
+                let retryable = targetBlock.Retryable |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.Retryable)
                 let group = targetBlock.Batch |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.Batch)
                 let phase = targetBlock.Phase |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.Phase)
                 let targetLock = targetBlock.Lock |> Option.orElseWith (fun () -> workspaceTarget |> Option.bind _.Lock)
@@ -673,6 +676,7 @@ let private loadProjectDef
                     Build = build
                     DependsOn = dependsOn
                     Cache = cache
+                    Retryable = retryable
                     Batch = group
                     Phase = phase
                     Lock = targetLock
@@ -1016,6 +1020,13 @@ let private finalizeProject repository workspaceDir projectDir evaluationContext
                     | Value.Bool value -> value
                     | _ -> raiseTypeError "environment_sensitive must evaluate to a boolean")
 
+            let retryable =
+                target.Retryable
+                |> Option.map (fun value ->
+                    match value |> Eval.eval evaluationContext with
+                    | Value.Bool value -> value
+                    | _ -> raiseTypeError "retryable must evaluate to a boolean")
+
             let targetLock =
                 target.Lock
                 |> Option.bind (fun value ->
@@ -1043,6 +1054,7 @@ let private finalizeProject repository workspaceDir projectDir evaluationContext
                   Target.Lock = targetLock
                   Target.DependsOn = targetDependsOn
                   Target.Cache = targetCache
+                  Target.Retryable = retryable
                   Target.Outputs = targetOutputs
                   Target.EvaluationInputs = evaluationInputs
                   Target.EnvironmentSensitive = environmentSensitive

@@ -21,6 +21,7 @@ let buildNode id clusterHash action deps group req =
       Node.TargetHash = ""
       Node.ClusterHash = clusterHash
       Node.CanReuseCache = true
+      Node.Retryable = None
       GraphDef.Node.Provenance = None
       Node.Operations = []
       Node.EvaluationInputs = []

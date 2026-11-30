@@ -23,6 +23,7 @@ let private buildNode id projectDir target action operations =
       GraphDef.Node.TargetHash = $"target-{id}"
       GraphDef.Node.ClusterHash = Some "cluster"
       GraphDef.Node.CanReuseCache = true
+      GraphDef.Node.Retryable = None
       GraphDef.Node.Provenance = None
       GraphDef.Node.Operations = operations
       GraphDef.Node.EvaluationInputs = []
@@ -695,6 +696,7 @@ let ``run keeps restored batch members as artifact reuses`` command expectedSucc
             PhaseDependencies = []
             Transformations = []
             TargetHashResolved = Some false
+            Retryable = None
             Contracts.BuildGraphNode.Artifacts = string execMember.Artifacts
             Contracts.BuildGraphNode.Build = string execMember.Build
             Contracts.BuildGraphNode.Batch = string execMember.Batch
@@ -1396,7 +1398,7 @@ let ``resolution carries invoked declaration without changing operation cache in
         let script = Extensions.lazyLoadScript workspace [] "custom" (Some "extension.fss") |> _.Value
         let target: Configuration.Target = {
             Hash = "target"; ClusterHash = "cluster"; Build = None; Batch = GraphDef.BatchMode.Never
-            Phase = None; Lock = None; DependsOn = Set.empty; Outputs = Set.empty; Cache = None
+            Phase = None; Lock = None; DependsOn = Set.empty; Outputs = Set.empty; Cache = None; Retryable = None
             EvaluationInputs = []; EnvironmentSensitive = None
             Steps = [{ Hash = "step"; Image = None; Platform = None; Cpus = None; ContainerVariables = Set.empty
                        Envs = Map.empty; Extension = "custom"; Command = "arbitrary"; Script = script
@@ -1413,13 +1415,16 @@ let ``resolution carries invoked declaration without changing operation cache in
         first.Transformations.Head.Origin |> should equal "custom"
         (firstOps |> List.map GraphDef.operationCacheInput) |> should equal (secondOps |> List.map GraphDef.operationCacheInput))
 
-[<TestCase(0, 1)>]
-[<TestCase(1, 2)>]
-[<TestCase(3, 4)>]
-let ``execution stops after the configured retries and retains every attempt`` maxRetries expectedAttempts =
+[<TestCase(true, 0, 1)>]
+[<TestCase(true, 1, 2)>]
+[<TestCase(true, 3, 4)>]
+[<TestCase(false, 3, 1)>]
+let ``execution retries only eligible targets and retains every attempt`` retryable maxRetries expectedAttempts =
     withTempWorkspace (fun workspace ->
         File.WriteAllText(Path.Combine(workspace, "fail.sh"), "echo attempted\nexit 7\n")
-        let node = buildNode "always-fails" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "fail.sh" None ]
+        let node =
+            { buildNode "always-fails" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "fail.sh" None ] with
+                Retryable = Some retryable }
         let options = { baseOptions workspace with MaxRetries = maxRetries }
         use entry = new FakeEntry(workspace, node.Id, ResizeArray(), ResizeArray(), ignore)
         let successful, exitCode, attempts = Runner.execCommandsWithRetries node entry options workspace workspace workspace
@@ -1446,7 +1451,9 @@ let ``successful and tolerated commands do not consume retries`` code =
 [<Test>]
 let ``execution retries process startup failures`` () =
     withTempWorkspace (fun workspace ->
-        let node = buildNode "missing-command" workspace "build" GraphDef.RunAction.Exec [ buildOperation (Path.Combine(workspace, "missing")) "" None ]
+        let node =
+            { buildNode "missing-command" workspace "build" GraphDef.RunAction.Exec [ buildOperation (Path.Combine(workspace, "missing")) "" None ] with
+                Retryable = Some true }
         use entry = new FakeEntry(workspace, node.Id, ResizeArray(), ResizeArray(), ignore)
         let successful, exitCode, attempts = Runner.execCommandsWithRetries node entry (baseOptions workspace) workspace workspace workspace
         successful |> should equal false
@@ -1463,7 +1470,8 @@ let ``transient node and batch failures retry all commands before releasing depe
         File.WriteAllText(Path.Combine(workspace, "start.sh"), "echo start >> starts\n")
         File.WriteAllText(Path.Combine(workspace, "flaky.sh"), "if [ ! -f attempted ]; then touch attempted; exit 7; fi\necho recovered\n")
         let operations = [ buildOperation "/bin/sh" "start.sh" None; buildOperation "/bin/sh" "flaky.sh" None ]
-        let execution = buildNode "execution" workspace "build" GraphDef.RunAction.Exec operations
+        let execution =
+            { buildNode "execution" workspace "build" GraphDef.RunAction.Exec operations with Retryable = Some true }
         let memberNode = buildNode "member" workspace "build" GraphDef.RunAction.Exec []
         let dependency = if batched then memberNode else execution
         let dependent =
@@ -1520,7 +1528,9 @@ let ``Insights receives retry timing even when diagnostics are disabled`` () =
     DiagnosticsTelemetry.reset false
     withTempWorkspace (fun workspace ->
         File.WriteAllText(Path.Combine(workspace, "flaky.sh"), "if [ ! -f attempted ]; then touch attempted; exit 7; fi\nexit 0\n")
-        let node = buildNode "flaky" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "flaky.sh" None ]
+        let node =
+            { buildNode "flaky" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "flaky.sh" None ] with
+                Retryable = Some true }
         let graph: GraphDef.Graph = {
             Nodes = Map [ node.Id, node ]
             RootNodes = Set [ node.Id ]; Batches = Map.empty; Phases = Map.empty }
@@ -1528,6 +1538,7 @@ let ``Insights receives retry timing even when diagnostics are disabled`` () =
         let summary = Runner.run (baseOptions workspace) (FakeCache(workspace) :> Cache.ICache) (Some (api :> Contracts.IApiClient)) graph graph
         summary.IsSuccess |> should equal true
         api.Completions |> should equal [ true ]
+        api.GraphUploads |> List.exactlyOne |> snd |> List.exactlyOne |> fun node -> node.Retryable |> shouldEqual (Some true)
         let report = api.ExecutionReports |> List.exactlyOne |> Option.get
         report.MaxRetries |> should equal 1
         report.Attempts |> List.map _.Attempt |> should equal [ 1; 2 ]

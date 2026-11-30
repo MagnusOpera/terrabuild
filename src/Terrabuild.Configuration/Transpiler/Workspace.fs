@@ -71,7 +71,7 @@ let toWorkspace (block: Block) =
 
 let toTarget (block: Block) =
     block
-    |> checkAllowedAttributes ["depends_on"; "outputs"; "build"; "artifacts"; "batch"; "phase"; "lock"; "environment_sensitive"]
+    |> checkAllowedAttributes ["depends_on"; "outputs"; "build"; "artifacts"; "retryable"; "batch"; "phase"; "lock"; "environment_sensitive"]
     |> checkNoNestedBlocks
     |> ignore
 
@@ -86,6 +86,7 @@ let toTarget (block: Block) =
     let outputs = block |> tryFindAttribute "outputs"
     let build = block |> tryFindAttribute "build"
     let cache = block |> tryFindAttribute "artifacts"
+    let retryable = block |> tryFindAttribute "retryable"
     let batch = block |> tryFindAttribute "batch"
     let phase = block |> tryFindAttribute "phase"
     let targetLock = block |> tryFindAttribute "lock"
@@ -94,6 +95,7 @@ let toTarget (block: Block) =
       TargetBlock.Outputs = outputs
       TargetBlock.Build = build
       TargetBlock.Cache = cache
+      TargetBlock.Retryable = retryable
       TargetBlock.Batch = batch
       TargetBlock.Phase = phase
       TargetBlock.Lock = targetLock

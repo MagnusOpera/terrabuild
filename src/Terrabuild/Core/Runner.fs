@@ -322,7 +322,8 @@ let execCommands (node: GraphDef.Node) (cacheEntry: Cache.IEntry) (options: Conf
 
 // Retry the complete node before publishing outputs or releasing dependent tasks.
 // Each attempt retains its own operation group and unique log files.
-let private execCommandsWithRetryReporting (recordAttempt: Contracts.BuildExecutionAttempt -> unit) node cacheEntry (options: ConfigOptions.Options) projectDirectory homeDir tmpDir =
+let private execCommandsWithRetryReporting (recordAttempt: Contracts.BuildExecutionAttempt -> unit) (node: GraphDef.Node) cacheEntry (options: ConfigOptions.Options) projectDirectory homeDir tmpDir =
+    let maxRetries = if node.Retryable = Some true then options.MaxRetries else 0
     let attempts = List<Cache.OperationSummary list>()
     let mutable successful = false
     let mutable lastStatusCode = 0
@@ -346,12 +347,12 @@ let private execCommandsWithRetryReporting (recordAttempt: Contracts.BuildExecut
         attempts.Add stepLogs
         successful <- success
         lastStatusCode <- statusCode
-        if success || retries >= options.MaxRetries then
+        if success || retries >= maxRetries then
             finished <- true
         else
             retries <- retries + 1
             DiagnosticsTelemetry.recordTask node.Id "execution-retry"
-            Log.Warning("{NodeId}: execution failed with exit code {Code}; retrying ({Retry}/{MaxRetries})", node.Id, statusCode, retries, options.MaxRetries)
+            Log.Warning("{NodeId}: execution failed with exit code {Code}; retrying ({Retry}/{MaxRetries})", node.Id, statusCode, retries, maxRetries)
     successful, lastStatusCode, List.ofSeq attempts
 
 let internal execCommandsWithRetries node cacheEntry options projectDirectory homeDir tmpDir =
@@ -420,6 +421,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                   Contracts.BuildGraphNode.Dependencies = node.Dependencies |> Seq.sort |> List.ofSeq
                   Contracts.BuildGraphNode.PhaseDependencies = node.PhaseDependencies |> Set.toList
                   Contracts.BuildGraphNode.TargetHashResolved = Some node.Provenance.IsSome
+                  Contracts.BuildGraphNode.Retryable = node.Retryable
                   Contracts.BuildGraphNode.Transformations = node.Provenance |> Option.map _.Transformations |> Option.defaultValue []
                   Contracts.BuildGraphNode.Artifacts = string node.Artifacts
                   Contracts.BuildGraphNode.Build = string node.Build

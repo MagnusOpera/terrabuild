@@ -483,6 +483,7 @@ let private createBatchNodes (options: ConfigOptions.Options) (configuration: Co
                       GraphDef.Node.Outputs = Set.empty
                       GraphDef.Node.ClusterHash = Some batch.ClusterHash
                       GraphDef.Node.CanReuseCache = batch.Nodes |> List.forall _.CanReuseCache
+                      GraphDef.Node.Retryable = Some (batch.Nodes |> List.forall (fun node -> node.Retryable = Some true))
                       GraphDef.Node.ProjectHash = batch.BatchId
                       GraphDef.Node.TargetHash = batchTargetHash
                       GraphDef.Node.Action = RunAction.Exec

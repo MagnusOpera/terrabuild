@@ -79,6 +79,7 @@ type Node = {
     ClusterHash: string option
     [<JsonIgnore>]
     CanReuseCache: bool
+    Retryable: bool option
 
     [<JsonIgnore>]
     Provenance: Contracts.ProvenancePlan option

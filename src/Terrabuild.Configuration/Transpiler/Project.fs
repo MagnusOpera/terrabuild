@@ -75,7 +75,7 @@ let toProject (block: Block) =
 
 let toTarget (block: Block) =
     block
-    |> checkAllowedAttributes ["outputs"; "depends_on"; "build"; "artifacts"; "batch"; "phase"; "lock"; "environment_sensitive"]
+    |> checkAllowedAttributes ["outputs"; "depends_on"; "build"; "artifacts"; "retryable"; "batch"; "phase"; "lock"; "environment_sensitive"]
     |> ignore
 
     let outputs = block |> tryFindAttribute "outputs"
@@ -89,6 +89,7 @@ let toTarget (block: Block) =
                 | _ -> raiseInvalidArg $"Invalid target dependency '{dependency}'"))
     let build = block |> tryFindAttribute "build"
     let cache = block |> tryFindAttribute "artifacts"
+    let retryable = block |> tryFindAttribute "retryable"
     let batch = block |> tryFindAttribute "batch"
     let phase = block |> tryFindAttribute "phase"
     let targetLock = block |> tryFindAttribute "lock"
@@ -118,6 +119,7 @@ let toTarget (block: Block) =
       TargetBlock.DependsOn = dependsOn
       TargetBlock.Build = build
       TargetBlock.Cache = cache
+      TargetBlock.Retryable = retryable
       TargetBlock.Batch = batch
       TargetBlock.Phase = phase
       TargetBlock.Lock = targetLock

@@ -82,6 +82,7 @@ type NodeReport = {
     Artifacts: string
     Build: string
     BatchMode: string
+    Retryable: bool option
     BatchId: string option
     Action: string option
     ActionReason: string option
@@ -106,6 +107,7 @@ type BatchReport = {
     Locks: string list
     TargetHash: string
     OperationHashes: string list
+    Retryable: bool option
 }
 
 type OperationReport = {
@@ -562,6 +564,7 @@ let private nodeReports
                 Artifacts = (string effectiveNode.Artifacts).ToLowerInvariant()
                 Build = (string effectiveNode.Build).ToLowerInvariant()
                 BatchMode = (string effectiveNode.Batch).ToLowerInvariant()
+                Retryable = effectiveNode.Retryable
                 BatchId = memberToBatch |> Map.tryFind nodeId
                 Action = actionName
                 ActionReason = action |> Option.map (fun item -> item.Reason)
@@ -595,6 +598,7 @@ let private batchReports (graph: GraphDef.Graph option) =
                 Locks = node.Locks |> Seq.sort |> List.ofSeq
                 TargetHash = node.TargetHash
                 OperationHashes = node.Operations |> List.map GraphDef.operationCacheHash
+                Retryable = node.Retryable
             })
         |> Seq.sortBy (fun batch -> batch.Id)
         |> List.ofSeq

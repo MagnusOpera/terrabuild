@@ -133,6 +133,7 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
 
                   Node.ClusterHash = None
                   Node.CanReuseCache = true
+                  Node.Retryable = None
                   Node.ProjectHash = projectConfig.Hash
                   Node.TargetHash = targetHash
                   Node.Action = RunAction.Ignore

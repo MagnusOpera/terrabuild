@@ -97,6 +97,7 @@ module ScriptingContracts =
     type ExportFlag =
         | Dispatch
         | Default
+        | Idempotent
         | Cache of Cacheability
 
     type ScriptDescriptor = Map<string, ExportFlag list>

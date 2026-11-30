@@ -85,7 +85,7 @@ let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <param name="force" default="false" example="true">Adds `--force`.</param>
 /// <param name="frozen" default="true" example="true">Adds `--frozen-lockfile`.</param>
 /// <param name="args" default="" example="&quot;--no-color&quot;">Extra `pnpm install` arguments.</param>
-[<export([Cache Local])>]
+[<export([Cache Local; Idempotent])>]
 let install (context: Protocol.ActionContext) (force: bool option) (frozen: bool option) (args: string option) =
   let preserves = Helpers.preserves_locked_inputs context.Directory "pnpm-lock.yaml" (Option.defaultValue true frozen) args
   let filters = batch_filters context

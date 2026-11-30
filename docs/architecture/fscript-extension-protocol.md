@@ -104,6 +104,7 @@ Supported flags:
 
 - `Dispatch`
 - `Default`
+- `Idempotent` declares safe replay after a partial failure for a named command. Dispatch handlers do not contribute to default retry eligibility.
 - cacheability: `Cache Never`, `Cache Local`, `Cache External`, `Cache Remote`
 
 Preservation is a discriminated-union **command output**, not an export flag.
@@ -268,7 +269,7 @@ Template usage rules:
 4. Registered types use `Protocol.*` names without an import. Helpers imported as `Helpers` use that alias.
 5. Non-context target arguments **SHOULD** use `option` when they may be omitted by target configuration.
 6. Export attributes **MUST** be attached to function declarations.
-7. Export flags **MUST** be selected from: `Dispatch`, `Default`, and `Cache` applied to `Never`, `Local`, `External`, or `Remote`.
+7. Export flags **MUST** be selected from: `Dispatch`, `Default`, `Idempotent`, and `Cache` applied to `Never`, `Local`, `External`, or `Remote`.
 
 Migration rules for legacy compiled extension scripts:
 

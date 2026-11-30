@@ -173,6 +173,7 @@ module internal Build =
           PhaseDependencies: string list
           Transformations: Contracts.ProvenanceTransformation list
           TargetHashResolved: bool option
+          Retryable: bool option
           Artifacts: string
           Build: string
           Batch: string
@@ -245,6 +246,7 @@ module internal Build =
                     BuildGraphNodeInput.PhaseDependencies = node.PhaseDependencies
                     BuildGraphNodeInput.Transformations = node.Transformations
                     BuildGraphNodeInput.TargetHashResolved = node.TargetHashResolved
+                    BuildGraphNodeInput.Retryable = node.Retryable
                     BuildGraphNodeInput.Artifacts = node.Artifacts
                     BuildGraphNodeInput.Build = node.Build
                     BuildGraphNodeInput.Batch = node.Batch
@@ -376,6 +378,7 @@ type Client(workspaceId: string, accessToken: string, options: ConfigOptions.Opt
                     PhaseDependencies = node.PhaseDependencies
                     Transformations = node.Transformations
                     TargetHashResolved = node.TargetHashResolved
+                    Retryable = node.Retryable
                     Artifacts = node.Artifacts
                     Build = node.Build
                     Batch = node.Batch

@@ -70,7 +70,7 @@ let dispatch (context: Protocol.ActionContext) (args: string option) =
 /// <param name="force" default="false" example="true">Adds `--force`.</param>
 /// <param name="clean" default="true" example="true">Uses `clean-install` when true.</param>
 /// <param name="args" default="" example="&quot;--install-strategy hoisted&quot;">Extra `npm ci` arguments.</param>
-[<export([Cache Local])>]
+[<export([Cache Local; Idempotent])>]
 let install (context: Protocol.ActionContext) (force: bool option) (clean: bool option) (args: string option) =
   let preserves = Helpers.preserves_locked_inputs context.Directory "package-lock.json" (Option.defaultValue true clean) args
   let force = force |> Helpers.map_true "--force"

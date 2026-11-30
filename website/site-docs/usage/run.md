@@ -34,7 +34,7 @@ Pass one or more workspace target names, followed by any options. Use [shared se
 | --- | --- |
 | `--force` (`-f`) | Ignore cached results and execute targets. |
 | `--retry` (`-r`) | Retry failed cached tasks. |
-| `--max-retries <count>` | Maximum additional attempts for a failed task; defaults to `1`. Use `0` to disable automatic retries. |
+| `--max-retries <count>` | Maximum additional attempts for a failed retryable task; defaults to `1`. Use `0` to disable automatic retries. |
 | `--restore` | Materialize cached outputs of explicitly selected targets; see below. |
 | `--parallel <max>` | Limit build concurrency; defaults to the number of processors. |
 | `--local-only` | Use local cache only. |
@@ -46,9 +46,17 @@ Pass one or more workspace target names, followed by any options. Use [shared se
 | `--out <path>` | Write the run result as JSON; see below. |
 | `--dry-run` | Prepare the run without executing targets. |
 
-Failed tasks automatically rerun from their first command before reporting failure or unblocking dependent tasks. Batches retry as a whole, and logs retain every attempt. Retries reuse the working directory, so commands may run more than once. `--retry` separately controls whether a previously cached failure executes again. With `--debug`, the diagnostic report records the configured limit and each attempt's timing, exit code, and outcome; see [retry diagnostics](../troubleshooting#a-task-failed-and-then-recovered). Connected Insights builds also report retry attempts and timing without `--debug`; open the build's **Build Info** tab to inspect them.
-
 Use [explain](./explain) for a readable account of the planned decisions, [logs](./logs) to inspect stored logs, and [compare](./compare) to investigate cache-key changes between debug runs.
+
+## Automatic retries
+
+An idempotent command can safely run again after a partial failure. A target is retryable by default when all its commands have a named export marked idempotent. For example, Terraform `plan` is idempotent, so a target containing just that command can retry. Adding Terraform `apply` makes the target ineligible by default.
+
+Set `retryable = true` or `retryable = false` to override the default. A [project target](../project/target.md) takes precedence over the matching [workspace target](../workspace/target.md). Set `true` only if the entire target is safe to replay, including any shell commands or other commands handled by fallback dispatch.
+
+When a retryable task fails, Terrabuild reruns it from its first command in the same working directory, up to the limit set by `--max-retries`. A batch retries as a whole when every member is retryable. Use `--retry` to rerun a previously cached failure.
+
+With `--debug`, the diagnostic report records eligibility, the configured limit, and each attempt's timing, exit code, and outcome. See [retry diagnostics](../troubleshooting#a-task-failed-and-then-recovered). Connected Insights builds report retry attempts and timing without `--debug`. In **Build Info**, the **Submitted graph** JSON includes `retryable` for resolved targets.
 
 ## Machine-readable output
 
