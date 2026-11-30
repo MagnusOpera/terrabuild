@@ -9,6 +9,7 @@
     "engine": "docker",
     "force": true,
     "retry": false,
+    "maxRetries": 1,
     "localOnly": true,
     "maxConcurrency": 2,
     "variableNames": []
@@ -747,8 +748,17 @@
         "finalization-started",
         "finalization-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "5FBF3D6284E6E51008A9049564B8A48390DD30416F10D93ED6A6BDFD97C0DC96",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@dotnet restore",
           "command": "docker",
           "argumentsHash": "DCE028871567BA4E085A0A585E3955B6DC3819AB41F20D9EAABE6CD6D6EADB47",
@@ -756,6 +766,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@dotnet build",
           "command": "docker",
           "argumentsHash": "24A765501921E60EC5D2557CF35EFE3FC30E0B1937BCA16555A5103DE966BA37",
@@ -775,14 +786,24 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#a:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "7B679AD2A2E99294E6E7EBA1092D0FE5B6A6D14E1DFD6557D1D6CFEF457E101F",
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@dotnet restore",
           "command": "docker",
           "argumentsHash": "367D53333D48475D223949E54F01CB0D80D6F2E8DEA21CE7CB4D8559A269916B",
@@ -790,6 +811,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@dotnet build",
           "command": "docker",
           "argumentsHash": "0DA576635D883AADE6AA1D4AF0DBC65C40851A0BEF7CD588246C9E2D2661DB11",
@@ -809,14 +831,24 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#b:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "7B679AD2A2E99294E6E7EBA1092D0FE5B6A6D14E1DFD6557D1D6CFEF457E101F",
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@dotnet restore",
           "command": "docker",
           "argumentsHash": "A7230DA68F32558B2DBA321F8AFC5A2A83425A5B29D0A0606D2B11E71FD95535",
@@ -824,6 +856,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@dotnet build",
           "command": "docker",
           "argumentsHash": "8806FE8EC9DAC05B46C11A48D68B621393AA1B450FF608E06E32E0A219ABD5DB",
@@ -843,14 +876,24 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#c:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "7B679AD2A2E99294E6E7EBA1092D0FE5B6A6D14E1DFD6557D1D6CFEF457E101F",
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@npm install",
           "command": "docker",
           "argumentsHash": "AE1817C5AB91039B8BEE84FBB6A60D64EC3FBFB83B8F57D1AB5176D111322EEB",
@@ -858,6 +901,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@npm build",
           "command": "docker",
           "argumentsHash": "4358989368F8AFFB5186611BF361E8C653DB65FCA5A06B38D572D2657D18A4F3",
@@ -877,8 +921,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#f:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@npm install",
           "command": "docker",
           "argumentsHash": "49C96B1400B6276D9879DCF852117902BE38C06628C06AC38B1F2BBCBDB34FE2",
@@ -886,6 +939,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@npm build",
           "command": "docker",
           "argumentsHash": "3BA54CB2127B22F78C85634E91C6EB39A6832422C4D8E7E49A3819A4C161C95A",
@@ -905,8 +959,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#g:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@npm install",
           "command": "docker",
           "argumentsHash": "E7CD9A439DA7A6B42F2EFCFD5DC66081410CFCCFBDA5EBA52F1074B3FC23C4B7",
@@ -914,6 +977,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@npm build",
           "command": "docker",
           "argumentsHash": "A99DA9348F20D63234B7121C36ECF28B2D0F8E9C3ED57CDB726339657AC24D16",

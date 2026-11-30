@@ -157,6 +157,7 @@ let private buildConfig
               ConfigOptions.Options.MaxConcurrency = 1
               ConfigOptions.Options.Force = false
               ConfigOptions.Options.Retry = false
+              ConfigOptions.Options.MaxRetries = 1
               ConfigOptions.Options.LocalOnly = true
               ConfigOptions.Options.StartedAt = DateTime.UtcNow
               ConfigOptions.Options.Targets = targets |> Seq.map String.toLower |> Set

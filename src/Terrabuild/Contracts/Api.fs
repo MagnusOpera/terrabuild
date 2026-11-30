@@ -49,10 +49,28 @@ type ArtifactLookup = {
     Locations: ArtifactLocation list
 }
 
+[<RequireQualifiedAccess>]
+type BuildExecutionAttempt = {
+    TaskId: string
+    NodeIds: string list
+    Attempt: int
+    StartedAt: DateTime
+    EndedAt: DateTime
+    DurationMs: float
+    ExitCode: int
+    IsSuccessful: bool
+}
+
+[<RequireQualifiedAccess>]
+type BuildExecutionReport = {
+    MaxRetries: int
+    Attempts: BuildExecutionAttempt list
+}
+
 type IApiClient =
     abstract StartBuild: Unit -> Unit
     abstract UploadBuildGraph: graphHash:string -> environment:string -> nodes:BuildGraphNode list -> Unit
-    abstract CompleteBuild: success:bool -> Unit
+    abstract CompleteBuild: success:bool -> execution:BuildExecutionReport option -> Unit
     abstract AddArtifact: project:string -> projectName:string option -> target:string -> projectHash:string -> targetHash:string  -> files:string list -> success:bool -> startedAt:DateTime -> endedAt:DateTime -> provenance:ProvenanceDeclaration option -> Unit
     abstract UseArtifact: projectHash:string -> hash:string -> productionId:string option -> Unit
     abstract LookupArtifacts: entries:string list -> ArtifactLookup list

@@ -43,6 +43,7 @@ let private baseOptions workspace =
       ConfigOptions.Options.MaxConcurrency = 2
       ConfigOptions.Options.Force = false
       ConfigOptions.Options.Retry = false
+      ConfigOptions.Options.MaxRetries = 1
       ConfigOptions.Options.LocalOnly = true
       ConfigOptions.Options.StartedAt = DateTime.UtcNow
       ConfigOptions.Options.Targets = Set [ "build" ]
@@ -237,7 +238,7 @@ let private buildOperation command arguments image =
       GraphDef.ContaineredShellOperation.Arguments = arguments
       GraphDef.ContaineredShellOperation.ErrorLevel = 0 }
 
-type private FakeEntry(root: string, id: string, completed: ResizeArray<string>, disposed: ResizeArray<string>, onStoreOutputs: unit -> unit) =
+type private FakeEntry(root: string, id: string, completed: ResizeArray<string>, disposed: ResizeArray<string>, onStoreOutputs: unit -> unit, ?onComplete: Cache.TargetSummary -> unit) =
     let entryRoot = Path.Combine(root, id.Replace("/", "_"))
     let logsDir = Path.Combine(entryRoot, "logs")
     let outputsDir = Path.Combine(entryRoot, "outputs")
@@ -262,7 +263,8 @@ type private FakeEntry(root: string, id: string, completed: ResizeArray<string>,
             for entry in entries do
                 File.Copy(entry, Path.Combine(logsDir, IO.getFilename entry), true)
 
-        member _.Complete(_summary) =
+        member _.Complete(summary) =
+            onComplete |> Option.iter (fun callback -> callback summary)
             completed.Add(id)
             [ $"artifact-{id}" ]
 
@@ -328,7 +330,7 @@ type private FakeCache(root: string, ?onStoreOutputs: unit -> unit, ?onRestore: 
             match entries.TryGetValue(id) with
             | true, entry -> entry :> Cache.IEntry
             | _ ->
-                let entry = new FakeEntry(root, id, completed, disposed, onStoreOutputs)
+                let entry = new FakeEntry(root, id, completed, disposed, onStoreOutputs, onComplete = fun summary -> summaries[id] <- summary)
                 entries[id] <- entry
                 entry :> Cache.IEntry
 
@@ -338,6 +340,7 @@ type private FakeApiClient(?failAddArtifact: bool, ?useArtifactError: exn) =
     let graphUploads = ResizeArray<string * BuildGraphNode list>()
     let lifecycle = ResizeArray<string>()
     let completions = ResizeArray<bool>()
+    let executionReports = ResizeArray<Contracts.BuildExecutionReport option>()
     let failAddArtifact = defaultArg failAddArtifact false
 
     member _.AddCalls = addCalls |> Seq.toList
@@ -345,6 +348,7 @@ type private FakeApiClient(?failAddArtifact: bool, ?useArtifactError: exn) =
     member _.GraphUploads = graphUploads |> Seq.toList
     member _.Lifecycle = lifecycle |> Seq.toList
     member _.Completions = completions |> Seq.toList
+    member _.ExecutionReports = executionReports |> Seq.toList
 
     interface Contracts.IApiClient with
         member _.StartBuild() =
@@ -354,9 +358,10 @@ type private FakeApiClient(?failAddArtifact: bool, ?useArtifactError: exn) =
             lifecycle.Add("upload-graph")
             graphUploads.Add(graphHash, nodes)
 
-        member _.CompleteBuild(success) =
+        member _.CompleteBuild success execution =
             lifecycle.Add("complete")
             completions.Add(success)
+            executionReports.Add(execution)
 
         member _.GetCommitGraph _repository _commit _environment =
             { Contracts.CommitGraph.Repository = "acme/repo"
@@ -1407,3 +1412,129 @@ let ``resolution carries invoked declaration without changing operation cache in
         first.Transformations.Head.Entrypoint |> should equal "dispatch"
         first.Transformations.Head.Origin |> should equal "custom"
         (firstOps |> List.map GraphDef.operationCacheInput) |> should equal (secondOps |> List.map GraphDef.operationCacheInput))
+
+[<TestCase(0, 1)>]
+[<TestCase(1, 2)>]
+[<TestCase(3, 4)>]
+let ``execution stops after the configured retries and retains every attempt`` maxRetries expectedAttempts =
+    withTempWorkspace (fun workspace ->
+        File.WriteAllText(Path.Combine(workspace, "fail.sh"), "echo attempted\nexit 7\n")
+        let node = buildNode "always-fails" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "fail.sh" None ]
+        let options = { baseOptions workspace with MaxRetries = maxRetries }
+        use entry = new FakeEntry(workspace, node.Id, ResizeArray(), ResizeArray(), ignore)
+        let successful, exitCode, attempts = Runner.execCommandsWithRetries node entry options workspace workspace workspace
+        successful |> should equal false
+        exitCode |> should equal 7
+        attempts.Length |> should equal expectedAttempts
+        let logs = attempts |> List.collect id |> List.map _.Log
+        logs |> Set.ofList |> Set.count |> should equal expectedAttempts
+        for log in logs do File.ReadAllText(log) |> should contain "attempted")
+
+[<TestCase(0)>]
+[<TestCase(2)>]
+let ``successful and tolerated commands do not consume retries`` code =
+    withTempWorkspace (fun workspace ->
+        File.WriteAllText(Path.Combine(workspace, "exit.sh"), $"exit {code}\n")
+        let operation = { buildOperation "/bin/sh" "exit.sh" None with ErrorLevel = 2 }
+        let node = buildNode "tolerated" workspace "build" GraphDef.RunAction.Exec [ operation ]
+        use entry = new FakeEntry(workspace, node.Id, ResizeArray(), ResizeArray(), ignore)
+        let successful, exitCode, attempts = Runner.execCommandsWithRetries node entry (baseOptions workspace) workspace workspace workspace
+        successful |> should equal true
+        exitCode |> should equal code
+        attempts.Length |> should equal 1)
+
+[<Test>]
+let ``execution retries process startup failures`` () =
+    withTempWorkspace (fun workspace ->
+        let node = buildNode "missing-command" workspace "build" GraphDef.RunAction.Exec [ buildOperation (Path.Combine(workspace, "missing")) "" None ]
+        use entry = new FakeEntry(workspace, node.Id, ResizeArray(), ResizeArray(), ignore)
+        let successful, exitCode, attempts = Runner.execCommandsWithRetries node entry (baseOptions workspace) workspace workspace workspace
+        successful |> should equal false
+        exitCode |> should equal 5
+        attempts.Length |> should equal 2)
+
+[<TestCase(false)>]
+[<TestCase(true)>]
+let ``transient node and batch failures retry all commands before releasing dependents`` batched =
+    DiagnosticsTelemetry.reset true
+    try
+      withTempWorkspace (fun workspace ->
+        File.WriteAllText(Path.Combine(workspace, "downstream.sh"), "echo done > downstream\n")
+        File.WriteAllText(Path.Combine(workspace, "start.sh"), "echo start >> starts\n")
+        File.WriteAllText(Path.Combine(workspace, "flaky.sh"), "if [ ! -f attempted ]; then touch attempted; exit 7; fi\necho recovered\n")
+        let operations = [ buildOperation "/bin/sh" "start.sh" None; buildOperation "/bin/sh" "flaky.sh" None ]
+        let execution = buildNode "execution" workspace "build" GraphDef.RunAction.Exec operations
+        let memberNode = buildNode "member" workspace "build" GraphDef.RunAction.Exec []
+        let dependency = if batched then memberNode else execution
+        let dependent =
+            { buildNode "dependent" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "downstream.sh" None ] with
+                Dependencies = Set [ dependency.Id ] }
+        let graph = {
+            GraphDef.Graph.Nodes = [ execution; dependent; if batched then memberNode ] |> List.map (fun node -> node.Id, node) |> Map.ofList
+            GraphDef.Graph.RootNodes = Set [ dependent.Id ]
+            GraphDef.Graph.Batches = if batched then Map [ execution.Id, Set [ memberNode.Id ] ] else Map.empty
+            GraphDef.Graph.Phases = Map.empty }
+        let cache = FakeCache(workspace) :> Cache.ICache
+        let options = baseOptions workspace
+        let api = FakeApiClient()
+        let summary = Runner.run options cache (Some (api :> Contracts.IApiClient)) graph graph
+        let apiExecution = api.ExecutionReports |> List.exactlyOne |> Option.get
+        apiExecution.Attempts
+        |> List.filter (fun attempt -> attempt.TaskId = dependency.Id || (batched && attempt.TaskId = "execution"))
+        |> List.map _.NodeIds
+        |> should equal [ [ dependency.Id ]; [ dependency.Id ] ]
+        summary.IsSuccess |> should equal true
+        let report = Diagnostics.build {
+            Diagnostics.Context.Options = options
+            Configuration = None; FullGraph = Some graph; SelectedGraph = Some graph
+            ResolvedGraph = Some graph; FinalGraph = Some graph
+            Cache = Some cache; Summary = Some summary
+            Status = "success"; Completeness = "complete"; Error = None }
+        // Assert the persisted JSON shape used by later analysis, including recovered failures.
+        use json = System.Text.Json.JsonDocument.Parse(Json.Serialize report)
+        json.RootElement.GetProperty("run").GetProperty("maxRetries").GetInt32() |> should equal 1
+        let executionReport =
+            json.RootElement.GetProperty("executions").EnumerateArray()
+            |> Seq.find (fun executionReport -> executionReport.GetProperty("id").GetString() = execution.Id)
+        let attempts = executionReport.GetProperty("attempts").EnumerateArray() |> Seq.toList
+        attempts |> List.map (fun attempt -> attempt.GetProperty("attempt").GetInt32()) |> should equal [ 1; 2 ]
+        attempts |> List.map (fun attempt -> attempt.GetProperty("exitCode").GetInt32()) |> should equal [ 7; 0 ]
+        attempts |> List.map (fun attempt -> attempt.GetProperty("isSuccessful").GetBoolean()) |> should equal [ false; true ]
+        for attempt in attempts do
+            attempt.GetProperty("taskId").GetString() |> nonNull |> should equal execution.Id
+            attempt.GetProperty("startedOffsetMs").GetDouble() |> should be (greaterThanOrEqualTo 0.0)
+            attempt.GetProperty("durationMs").GetDouble() |> should be (greaterThanOrEqualTo 0.0)
+        executionReport.GetProperty("operations").EnumerateArray()
+        |> Seq.map (fun operation -> operation.GetProperty("attempt").GetInt32()) |> List.ofSeq
+        |> should equal [ 1; 1; 2; 2 ]
+        executionReport.GetProperty("events").EnumerateArray()
+        |> Seq.filter (fun event -> event.GetProperty("event").GetString() = "execution-retry") |> Seq.length |> should equal 1
+        summary.Nodes[dependency.Id].Status.IsSuccess |> should equal true
+        File.ReadAllLines(Path.Combine(workspace, "starts")).Length |> should equal 2
+        File.Exists(Path.Combine(workspace, "downstream")) |> should equal true)
+    finally
+        DiagnosticsTelemetry.reset false
+
+[<Test>]
+let ``Insights receives retry timing even when diagnostics are disabled`` () =
+    DiagnosticsTelemetry.reset false
+    withTempWorkspace (fun workspace ->
+        File.WriteAllText(Path.Combine(workspace, "flaky.sh"), "if [ ! -f attempted ]; then touch attempted; exit 7; fi\nexit 0\n")
+        let node = buildNode "flaky" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/bin/sh" "flaky.sh" None ]
+        let graph: GraphDef.Graph = {
+            Nodes = Map [ node.Id, node ]
+            RootNodes = Set [ node.Id ]; Batches = Map.empty; Phases = Map.empty }
+        let api = FakeApiClient()
+        let summary = Runner.run (baseOptions workspace) (FakeCache(workspace) :> Cache.ICache) (Some (api :> Contracts.IApiClient)) graph graph
+        summary.IsSuccess |> should equal true
+        api.Completions |> should equal [ true ]
+        let report = api.ExecutionReports |> List.exactlyOne |> Option.get
+        report.MaxRetries |> should equal 1
+        report.Attempts |> List.map _.Attempt |> should equal [ 1; 2 ]
+        report.Attempts |> List.map _.ExitCode |> should equal [ 7; 0 ]
+        report.Attempts |> List.map _.IsSuccessful |> should equal [ false; true ]
+        for attempt in report.Attempts do
+            attempt.TaskId |> should equal node.Id
+            Assert.That(attempt.DurationMs, Is.GreaterThanOrEqualTo(0.0))
+            Assert.That(attempt.EndedAt, Is.GreaterThanOrEqualTo(attempt.StartedAt))
+        DiagnosticsTelemetry.snapshot().ExecutionAttempts |> should be Empty)

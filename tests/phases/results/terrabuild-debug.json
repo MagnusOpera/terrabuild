@@ -9,6 +9,7 @@
     "engine": "docker",
     "force": true,
     "retry": false,
+    "maxRetries": 1,
     "localOnly": true,
     "maxConcurrency": 2,
     "variableNames": []
@@ -190,8 +191,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "@pnpm#phase-app:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@pnpm build",
           "command": "docker",
           "argumentsHash": "9214CBE53D365BAC7AAAF26A6E758ACD3581E424BAF443B9D5971E2EF5A2366C",
@@ -211,8 +221,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#tools/pnpm:dist",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell docker",
           "command": "docker",
           "argumentsHash": "ABC57091934FFA3B498A7437C8639BB18670D5284D1569EBAAEAA49304329627",

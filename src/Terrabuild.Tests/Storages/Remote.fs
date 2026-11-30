@@ -49,7 +49,7 @@ type private FakeApiClient(provider: string option, ?lookup: string list -> Arti
     interface IApiClient with
         member _.StartBuild() = ()
         member _.UploadBuildGraph _graphHash _environment _nodes = ()
-        member _.CompleteBuild _success = ()
+        member _.CompleteBuild _success _execution = ()
         member _.AddArtifact _project _projectName _target _projectHash _targetHash _files _success _startedAt _endedAt _provenance = ()
         member _.UseArtifact _projectHash _hash _productionId = ()
 

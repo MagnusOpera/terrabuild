@@ -56,6 +56,7 @@ type RunArgs =
     | [<Unique; AltCommandLine("-p")>] Project of projects:string list
     | [<Unique; AltCommandLine("-f")>] Force
     | [<Unique; AltCommandLine("-r")>] Retry
+    | [<Unique>] Max_Retries of count:int
     | [<Unique>] Restore
     | [<Unique>] Parallel of max:int
     | [<Unique>] Local_Only
@@ -79,7 +80,8 @@ with
             | Type _-> "Select projects based on extension types."
             | Project _ -> "Select projects by identifier or workspace-relative path."
             | Force -> "Ignore cache when building target."
-            | Retry -> "Retry failed task."
+            | Retry -> "Retry failed cached tasks."
+            | Max_Retries _ -> "Maximum additional attempts for failed tasks (default: 1; 0 disables retries)."
             | Restore -> "Restore cached outputs of explicitly selected targets."
             | Parallel _ -> "Max parallel build concurrency (default to number of processors)."
             | Local_Only -> "Use local cache only."

@@ -20,6 +20,7 @@ type Options = {
     MaxConcurrency: int
     Force: bool
     Retry: bool
+    MaxRetries: int
     LocalOnly: bool
     StartedAt: DateTime
     Targets: string set

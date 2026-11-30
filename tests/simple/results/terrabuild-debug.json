@@ -10,6 +10,7 @@
     "engine": "docker",
     "force": true,
     "retry": false,
+    "maxRetries": 1,
     "localOnly": true,
     "maxConcurrency": 2,
     "variableNames": []
@@ -1363,8 +1364,17 @@
         "finalization-started",
         "finalization-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "3A0811FD3510D3F3E27FE000E63D00452C8F5E76F94504010BF30CAFA0DA284F",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@dotnet restore",
           "command": "docker",
           "argumentsHash": "723A951CA1ECD8BBBF90B4E8B187F7C0CE6259E608DB266CAF341709BF7C9B67",
@@ -1372,6 +1382,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@dotnet build",
           "command": "docker",
           "argumentsHash": "1FF485B17B4556861C7F67030481FE24DE80B8DEE1CEB6527B465594D2DB95FF",
@@ -1391,8 +1402,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "@go#github.com/MagnusOpera/terrabuild/tests/simple/go-app:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@go build",
           "command": "docker",
           "argumentsHash": "721F0283508D88908CC512F863BAA658F11AAB7A755FDD7DFDEC4271F691FF16",
@@ -1412,8 +1432,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "@go#github.com/MagnusOpera/terrabuild/tests/simple/go-app:test",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@go test",
           "command": "docker",
           "argumentsHash": "56DE73D616A55A12C86CB10DAFEA7943371D7883A6BD491EA289E2679267E5E2",
@@ -1433,8 +1462,17 @@
         "finalization-started",
         "finalization-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "B3A239BE0F01C8CAE33FB49EA7FDBA75ABD74844D95081C98975BCFC06DFAD52",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@pnpm install",
           "command": "docker",
           "argumentsHash": "7FB4A0BCF9E00D6BCBC781E4DF06F476B00B320DA4ACD40C1AB13437BB1E5E94",
@@ -1442,6 +1480,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@pnpm build",
           "command": "docker",
           "argumentsHash": "2120E29250DCBD33B84E97A135590603DA860F34D56E3A782A635842F195C144",
@@ -1461,8 +1500,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#deployments/terraform-deploy:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@terraform init",
           "command": "docker",
           "argumentsHash": "5AFC0A3619282E93301323E9AD5BBDFF9A44695A117ED7AA4B3276D6EF2A1D93",
@@ -1470,6 +1518,7 @@
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@terraform plan",
           "command": "docker",
           "argumentsHash": "EB81CF96BD866D3AFBC2700113ED1E52814D3DD921834357C840A68DA613764C",
@@ -1489,8 +1538,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#libraries/shell-lib:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "FD312CF8EC7D88611DC1CFB2E4DB840CC4915BA3832793A30681704B762CB338",
@@ -1509,14 +1567,24 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#projects/fscript-app:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@fscript execute",
           "command": "fscript",
           "argumentsHash": "36FB41C95D309E259D8188F3FE3D45A094DED17C721079E623DFC42269BDB133",
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@shell cat",
           "command": "cat",
           "argumentsHash": "F68A4F2F161CAF00994CC78F572310C7B0C296931A320258EC6835E6987B9250",
@@ -1535,14 +1603,24 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#projects/make-app:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "2AADD416061B0A52E2196F99E8019B41791C33DB3C9809F415BA837683F5EEE4",
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@make build",
           "command": "make",
           "argumentsHash": "866A7D4D2259937AA43855335707641B40E53A50CAA5B7E4F4107F7C6521C6F5",
@@ -1561,8 +1639,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#projects/open-api:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@openapi generate",
           "command": "docker",
           "argumentsHash": "125887E20984C23957A6D451D113CDD02BDB3C32C93EA8B2093104DD5393B3CF",
@@ -1582,8 +1669,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#projects/rust-app:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@cargo build",
           "command": "docker",
           "argumentsHash": "02AB787AB160AF0CB2DBDE9C9ADE7A139A9E3BC989422BA61FD2FAEAD90944B9",
@@ -1603,14 +1699,24 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#tests/playwright:test",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@npm install",
           "command": "npm",
           "argumentsHash": "C242C73EFDF7150950DD72455887B12FB9EA14674DCD2EBBE224AC961C0191D4",
           "exitCode": 0
         },
         {
+          "attempt": 1,
           "metaCommand": "@playwright test",
           "command": "docker",
           "argumentsHash": "2E889D29298F07B584741E7ED55EE9EBD2A84F8CAB00FCC139A1C9C397E00030",

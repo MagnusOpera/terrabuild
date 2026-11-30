@@ -45,6 +45,21 @@ An outcome of `blocked` means the task did not run because at least one required
 
 Use `--force` only when the same declared inputs must execute again. Use `--retry` when the existing cache entry records failure and should be replaced.
 
+## A task failed and then recovered
+
+A running task gets one automatic retry by default. Set `--max-retries <count>` to change the number of additional attempts, or `--max-retries 0` to disable them. Every retry starts the task's commands again in the same working directory; batches retry as a whole. `--retry` controls rerunning previously cached failures separately.
+
+Run with `--debug` to retain retry evidence in `terrabuild-debug.json`:
+
+```bash
+terrabuild run build --max-retries 2 --debug
+jq '.executions[] | select(.attempts | length > 1) | {id, kind, attempts, operations}' terrabuild-debug.json
+```
+
+`run.maxRetries` records the configured limit. Each `executions[].attempts[]` entry records the attempt number (starting at `1`), task ID, start offset, duration, exit code, and `isSuccessful` outcome. `execution-retry` events mark retries in the execution timeline. `executions[].operations[].attempt` associates each command and log file with its attempt, including failures followed by recovery. Batch attempts belong to the batch execution ID; use `batches[].members` to find its logical tasks.
+
+The final result may be successful even when an earlier attempt failed. Use `attempts[].isSuccessful` to check attempt outcomes: a nonzero command exit code can be allowed by the command's error level. Cached restores and summaries have no current execution attempts; their operation logs may describe a previous run. Local retry evidence is recorded when diagnostics are enabled. Connected Insights builds receive the attempt report even without `--debug`; open **Build Info** to see retry counts, time spent retrying, and each retried task's attempt timing and outcome. Older clients remain supported and show retry details as unavailable.
+
 ## Expected outputs were not restored
 
 Check all of the following:

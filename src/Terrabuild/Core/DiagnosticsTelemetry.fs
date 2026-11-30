@@ -52,12 +52,23 @@ type TaskEvent = {
 }
 
 [<RequireQualifiedAccess>]
+type ExecutionAttempt = {
+    TaskId: string
+    Attempt: int
+    StartedOffsetMs: float
+    DurationMs: float
+    ExitCode: int
+    IsSuccessful: bool
+}
+
+[<RequireQualifiedAccess>]
 type Snapshot = {
     Actions: ActionDecision list
     Requirements: RequirementDecision list
     Phases: PhaseTiming list
     Projects: ProjectTiming list
     TaskEvents: TaskEvent list
+    ExecutionAttempts: ExecutionAttempt list
 }
 
 let mutable private enabled = false
@@ -67,6 +78,7 @@ let private requirements = ConcurrentDictionary<string, RequirementDecision>()
 let private phases = ConcurrentBag<PhaseTiming>()
 let private projects = ConcurrentBag<ProjectTiming>()
 let private taskEvents = ConcurrentBag<TaskEvent>()
+let private executionAttempts = ConcurrentBag<ExecutionAttempt>()
 
 let private ticksToMs ticks =
     (float ticks * 1000.0) / float Stopwatch.Frequency
@@ -82,6 +94,7 @@ let reset isEnabled =
     phases.Clear()
     projects.Clear()
     taskEvents.Clear()
+    executionAttempts.Clear()
 
 let recordAction (decision: ActionDecision) =
     if enabled then actions[decision.NodeId] <- decision
@@ -112,8 +125,20 @@ let recordTask taskId eventName =
             OffsetMs = offsetMs ()
         }
 
+let recordExecutionAttempt taskId attempt startedOffset duration exitCode isSuccessful =
+    if enabled then
+        executionAttempts.Add {
+            ExecutionAttempt.TaskId = taskId
+            Attempt = attempt
+            StartedOffsetMs = startedOffset
+            DurationMs = duration
+            ExitCode = exitCode
+            IsSuccessful = isSuccessful
+        }
+
 let snapshot () : Snapshot =
     {
+        ExecutionAttempts = executionAttempts |> Seq.sortBy (fun item -> item.TaskId, item.Attempt) |> List.ofSeq
         Actions = actions.Values |> Seq.sortBy (fun item -> item.NodeId) |> List.ofSeq
         Requirements = requirements.Values |> Seq.sortBy (fun item -> item.NodeId) |> List.ofSeq
         Phases = phases |> Seq.sortBy (fun item -> item.StartedOffsetMs, item.Name) |> List.ofSeq

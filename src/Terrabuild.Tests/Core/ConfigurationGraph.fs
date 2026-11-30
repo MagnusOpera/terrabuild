@@ -20,6 +20,7 @@ let private baseOptions workspace targets =
       ConfigOptions.Options.MaxConcurrency = 4
       ConfigOptions.Options.Force = true
       ConfigOptions.Options.Retry = false
+      ConfigOptions.Options.MaxRetries = 1
       ConfigOptions.Options.LocalOnly = true
       ConfigOptions.Options.StartedAt = DateTime.UtcNow
       ConfigOptions.Options.Targets = targets

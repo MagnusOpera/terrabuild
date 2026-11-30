@@ -127,7 +127,7 @@ type private RecordingImpactApiClient() =
     interface IApiClient with
         member _.StartBuild() = ()
         member _.UploadBuildGraph _graphHash _environment _nodes = ()
-        member _.CompleteBuild _success = ()
+        member _.CompleteBuild _success _execution = ()
         member _.AddArtifact _project _projectName _target _projectHash _targetHash _files _success _startedAt _endedAt _provenance = ()
         member _.UseArtifact _projectHash _hash _productionId = ()
         member _.LookupArtifacts _entries = failwith "Unused in this test"
@@ -207,6 +207,7 @@ let ``getImpactBaseGraph uses resolved environment key`` () =
           MaxConcurrency = 1
           Force = false
           Retry = false
+          MaxRetries = 1
           LocalOnly = false
           StartedAt = DateTime.UtcNow
           Targets = Set [ "build" ]
@@ -708,3 +709,19 @@ target test {
         run "--restore"
         File.ReadAllText(Path.Combine(root, "test-count")) |> should equal "testtest"
     )
+
+[<TestCase(0)>]
+[<TestCase(3)>]
+let ``CLI parses maximum additional execution attempts`` count =
+    let parser = ArgumentParser.Create<CLI.TerrabuildArgs>(programName = "terrabuild")
+    let args = parser.ParseCommandLine(inputs = [| "run"; "build"; "--max-retries"; string count |])
+    Program.getMaxRetries (args.GetResult(TerrabuildArgs.Run)) |> should equal count
+
+[<Test>]
+let ``CLI defaults to one retry and rejects negative retry counts`` () =
+    let parser = ArgumentParser.Create<CLI.TerrabuildArgs>(programName = "terrabuild")
+    let parse args = parser.ParseCommandLine(inputs = args).GetResult(TerrabuildArgs.Run)
+    Program.getMaxRetries (parse [| "run"; "build" |]) |> should equal 1
+    let negative = parse [| "run"; "build"; "--max-retries"; "-1" |]
+    let error = Assert.Throws<Errors.TerrabuildException>(fun () -> Program.getMaxRetries negative |> ignore) |> nonNull
+    error.Message |> should equal "--max-retries must be non-negative."

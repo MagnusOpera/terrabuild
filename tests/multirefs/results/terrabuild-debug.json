@@ -9,6 +9,7 @@
     "engine": "docker",
     "force": true,
     "retry": false,
+    "maxRetries": 1,
     "localOnly": true,
     "maxConcurrency": 2,
     "variableNames": []
@@ -257,8 +258,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#a:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "7F47EF7D7E5B935DD80A78915CE9DD047A49B14CF808501A7D6B221769C86FC2",
@@ -277,8 +287,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#b:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "E8AE814A8AF6F5BFC6D73D79138FE37B073D7C21CFA4840D51781484C0A87C7B",
@@ -297,8 +316,17 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#c:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "8312AEA430E997402C9E46F2306493132DE4251B62B70292412C5E05F2158888",

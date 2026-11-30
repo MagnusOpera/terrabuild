@@ -10,6 +10,7 @@
     "engine": "docker",
     "force": true,
     "retry": false,
+    "maxRetries": 1,
     "localOnly": true,
     "maxConcurrency": 2,
     "variableNames": []
@@ -127,9 +128,18 @@
         "upload-started",
         "upload-ended"
       ],
+      "attempts": [
+        {
+          "taskId": "workspace/path#app:build",
+          "attempt": 1,
+          "exitCode": 0,
+          "isSuccessful": true
+        }
+      ],
       "lockWaitMs": true,
       "operations": [
         {
+          "attempt": 1,
           "metaCommand": "@shell echo",
           "command": "echo",
           "argumentsHash": "3FE1418F565115866C3365AB3312DD4906B3313DA6F5EF3D7B718B242CB80EB2",

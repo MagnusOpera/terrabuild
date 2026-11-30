@@ -17,6 +17,7 @@ let private buildOptions (markdownFile: string) =
       ConfigOptions.Options.MaxConcurrency = 1
       ConfigOptions.Options.Force = false
       ConfigOptions.Options.Retry = false
+      ConfigOptions.Options.MaxRetries = 1
       ConfigOptions.Options.LocalOnly = true
       ConfigOptions.Options.StartedAt = DateTime.UtcNow.AddMinutes(-1.0)
       ConfigOptions.Options.Targets = Set [ "build" ]

@@ -77,7 +77,7 @@ and private RecordingApiClient() =
             lifecycle.Enqueue("upload-graph")
             graphUploads.Enqueue(graphHash, nodes)
 
-        member _.CompleteBuild _success =
+        member _.CompleteBuild _success _execution =
             lifecycle.Enqueue("complete")
 
         member _.LookupArtifacts _entries = failwith "Unused in this test"
@@ -367,6 +367,7 @@ let private createOptions workspace variables =
       ConfigOptions.Options.MaxConcurrency = 2
       ConfigOptions.Options.Force = false
       ConfigOptions.Options.Retry = false
+      ConfigOptions.Options.MaxRetries = 1
       ConfigOptions.Options.LocalOnly = false
       ConfigOptions.Options.StartedAt = DateTime.UtcNow
       ConfigOptions.Options.Targets = Set [ "build" ]

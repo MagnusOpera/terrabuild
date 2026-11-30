@@ -61,7 +61,7 @@ type private ContainerEnginePolicy = {
     MountArgs: string list
 }
 
-type private ApiBuildLifecycle(api: Contracts.IApiClient option) =
+type private ApiBuildLifecycle(api: Contracts.IApiClient option, execution: unit -> Contracts.BuildExecutionReport) =
     let mutable started = false
     let mutable completed = false
 
@@ -72,14 +72,14 @@ type private ApiBuildLifecycle(api: Contracts.IApiClient option) =
 
     member _.Complete(success) =
         if started && not completed then
-            api.Value.CompleteBuild(success)
+            api.Value.CompleteBuild success (Some (execution ()))
             completed <- true
 
     interface IDisposable with
         member _.Dispose() =
             if started && not completed then
                 try
-                    api.Value.CompleteBuild(false)
+                    api.Value.CompleteBuild false (Some (execution ()))
                     completed <- true
                 with ex ->
                     Log.Error(ex, "Failed to finalize Insights build after runner failure")
@@ -320,6 +320,43 @@ let execCommands (node: GraphDef.Node) (cacheEntry: Cache.IEntry) (options: Conf
 
     cmdLastSuccess, lastStatusCode, (stepLogs |> List.ofSeq)
 
+// Retry the complete node before publishing outputs or releasing dependent tasks.
+// Each attempt retains its own operation group and unique log files.
+let private execCommandsWithRetryReporting (recordAttempt: Contracts.BuildExecutionAttempt -> unit) node cacheEntry (options: ConfigOptions.Options) projectDirectory homeDir tmpDir =
+    let attempts = List<Cache.OperationSummary list>()
+    let mutable successful = false
+    let mutable lastStatusCode = 0
+    let mutable retries = 0
+    let mutable finished = false
+    while not finished do
+        let startedOffset = DiagnosticsTelemetry.offsetMs ()
+        let attemptStartedAt = DateTime.UtcNow
+        let success, statusCode, stepLogs = execCommands node cacheEntry options projectDirectory homeDir tmpDir
+        let durationMs = DiagnosticsTelemetry.offsetMs () - startedOffset
+        recordAttempt {
+            Contracts.BuildExecutionAttempt.TaskId = node.Id
+            NodeIds = [ node.Id ]
+            Attempt = retries + 1
+            StartedAt = attemptStartedAt
+            EndedAt = DateTime.UtcNow
+            DurationMs = durationMs
+            ExitCode = statusCode
+            IsSuccessful = success }
+        DiagnosticsTelemetry.recordExecutionAttempt node.Id (retries + 1) startedOffset durationMs statusCode success
+        attempts.Add stepLogs
+        successful <- success
+        lastStatusCode <- statusCode
+        if success || retries >= options.MaxRetries then
+            finished <- true
+        else
+            retries <- retries + 1
+            DiagnosticsTelemetry.recordTask node.Id "execution-retry"
+            Log.Warning("{NodeId}: execution failed with exit code {Code}; retrying ({Retry}/{MaxRetries})", node.Id, statusCode, retries, options.MaxRetries)
+    successful, lastStatusCode, List.ofSeq attempts
+
+let internal execCommandsWithRetries node cacheEntry options projectDirectory homeDir tmpDir =
+    execCommandsWithRetryReporting ignore node cacheEntry options projectDirectory homeDir tmpDir
+
 let buildBatchSchedule flattenBatchProgress (graph: GraphDef.Graph) (targetNode: GraphDef.Node) (membersOpt: Set<string> option) =
     [ match membersOpt with
       | Some members ->
@@ -347,7 +384,18 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         |> Option.defaultValue options.Repository
     $"{Ansi.Emojis.rocket} Processing tasks" |> Terminal.writeLine
     let buildProgress = Notification.BuildNotification() :> BuildProgress.IBuildProgress
-    use apiBuild = new ApiBuildLifecycle(api)
+    let executionAttempts = System.Collections.Concurrent.ConcurrentBag<Contracts.BuildExecutionAttempt>()
+    let recordExecutionAttempt (attempt: Contracts.BuildExecutionAttempt) =
+        let nodeIds =
+            graph.Batches
+            |> Map.tryFind attempt.TaskId
+            |> Option.map Set.toList
+            |> Option.defaultValue [ attempt.TaskId ]
+        executionAttempts.Add { attempt with NodeIds = nodeIds }
+    let executionReport () : Contracts.BuildExecutionReport = {
+        Contracts.BuildExecutionReport.MaxRetries = options.MaxRetries
+        Attempts = executionAttempts |> Seq.sortBy (fun attempt -> attempt.TaskId, attempt.Attempt) |> Seq.toList }
+    use apiBuild = new ApiBuildLifecycle(api, executionReport)
     let flattenBatchProgress =
         options.LogTypes
         |> List.exists (function
@@ -574,8 +622,8 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         let cacheEntryId = GraphDef.buildCacheKey node
         let cacheEntry = cache.GetEntry useRemote cacheEntryId
 
-        let successful, lastStatusCode, stepLogs =
-            try execCommands node cacheEntry options projectDirectory options.HomeDir options.TmpDir
+        let successful, lastStatusCode, operationAttempts =
+            try execCommandsWithRetryReporting recordExecutionAttempt node cacheEntry options projectDirectory options.HomeDir options.TmpDir
             with exn ->
                 cacheEntry.Dispose()
                 nodeResults[node.Id] <- (TaskRequest.Exec, TaskStatus.Failure (DateTime.UtcNow, $"{exn}"))
@@ -614,7 +662,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 { Cache.TargetSummary.Provenance = carryProduction node
                   Cache.TargetSummary.Project = node.ProjectDir
                   Cache.TargetSummary.Target = node.Target
-                  Cache.TargetSummary.Operations = [ stepLogs ]
+                  Cache.TargetSummary.Operations = operationAttempts
                   Cache.TargetSummary.Outputs = outputState
                   Cache.TargetSummary.IsSuccessful = successful
                   Cache.TargetSummary.StartedAt = startedAt
@@ -680,8 +728,8 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         let batchCacheEntryId = GraphDef.buildCacheKey batchNode
         use batchCacheEntry = cache.GetEntry false batchCacheEntryId
 
-        let successful, lastStatusCode, stepLogs =
-            try execCommands batchNode batchCacheEntry options batchNode.ProjectDir options.HomeDir options.TmpDir
+        let successful, lastStatusCode, operationAttempts =
+            try execCommandsWithRetryReporting recordExecutionAttempt batchNode batchCacheEntry options batchNode.ProjectDir options.HomeDir options.TmpDir
             with exn ->
                 cacheEntries
                 |> Map.iter (fun _ entry -> entry |> Option.iter (fun entry -> entry.Dispose()))
@@ -721,7 +769,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                     match cacheEntry with
                     | None -> None
                     | Some cacheEntry ->
-                        let logs = stepLogs |> List.map (fun stepLog -> stepLog.Log)
+                        let logs = operationAttempts |> List.collect id |> List.map (fun stepLog -> stepLog.Log)
                         cacheEntry.StoreLogs logs
 
                         let outputState =
@@ -736,7 +784,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                             { Cache.TargetSummary.Provenance = Some productionDeclarations[node.Id]
                               Cache.TargetSummary.Project = node.ProjectDir
                               Cache.TargetSummary.Target = node.Target
-                              Cache.TargetSummary.Operations = [ stepLogs ]
+                              Cache.TargetSummary.Operations = operationAttempts
                               Cache.TargetSummary.Outputs = outputState
                               Cache.TargetSummary.IsSuccessful = successful
                               Cache.TargetSummary.StartedAt = startedAt

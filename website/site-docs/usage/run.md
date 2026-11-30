@@ -9,7 +9,7 @@ USAGE: terrabuild run [--help] [--workspace <path>] [--out <path>]
                       [--configuration <name>] [--environment <name>]
                       [--variable <variable>=<value>] [--label [<labels>...]]
                       [--type [<types>...]] [--project [<projects>...]]
-                      [--force] [--retry] [--restore] [--parallel <max>] [--local-only] [--publish]
+                      [--force] [--retry] [--max-retries <count>] [--restore] [--parallel <max>] [--local-only] [--publish]
                       [--note <note>] [--group <group>] [--tag <tag>]
                       [--engine <engine>]
                       [--dry-run] <target>...
@@ -34,6 +34,7 @@ Pass one or more workspace target names, followed by any options. Use [shared se
 | --- | --- |
 | `--force` (`-f`) | Ignore cached results and execute targets. |
 | `--retry` (`-r`) | Retry failed cached tasks. |
+| `--max-retries <count>` | Maximum additional attempts for a failed task; defaults to `1`. Use `0` to disable automatic retries. |
 | `--restore` | Materialize cached outputs of explicitly selected targets; see below. |
 | `--parallel <max>` | Limit build concurrency; defaults to the number of processors. |
 | `--local-only` | Use local cache only. |
@@ -44,6 +45,8 @@ Pass one or more workspace target names, followed by any options. Use [shared se
 | `--tag <tag>` | Attach a tag to the build. |
 | `--out <path>` | Write the run result as JSON; see below. |
 | `--dry-run` | Prepare the run without executing targets. |
+
+Failed tasks automatically rerun from their first command before reporting failure or unblocking dependent tasks. Batches retry as a whole, and logs retain every attempt. Retries reuse the working directory, so commands may run more than once. `--retry` separately controls whether a previously cached failure executes again. With `--debug`, the diagnostic report records the configured limit and each attempt's timing, exit code, and outcome; see [retry diagnostics](../troubleshooting#a-task-failed-and-then-recovered). Connected Insights builds also report retry attempts and timing without `--debug`; open the build's **Build Info** tab to inspect them.
 
 Use [explain](./explain) for a readable account of the planned decisions, [logs](./logs) to inspect stored logs, and [compare](./compare) to investigate cache-key changes between debug runs.
 

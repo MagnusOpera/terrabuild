@@ -24,6 +24,7 @@ type RunTargetOptions = {
     MaxConcurrency: int
     Force: bool
     Retry: bool
+    MaxRetries: int
     LocalOnly: bool
     StartedAt: DateTime
     IsLog: bool
@@ -251,6 +252,11 @@ let internal runWithFailureDiagnostic writeDiagnostic action =
         writeDiagnostic "failure" "partial" (Some ex.Message)
         reraise()
 
+let internal getMaxRetries (runArgs: ParseResults<RunArgs>) =
+    let maxRetries = runArgs.GetResult(RunArgs.Max_Retries, defaultValue = 1)
+    if maxRetries < 0 then raiseInvalidArg "--max-retries must be non-negative."
+    maxRetries
+
 let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>) (result: ParseResults<TerrabuildArgs>) =
     use _profileLease =
         if result.Contains(TerrabuildArgs.Clear) then Cache.acquireProfileClearLease()
@@ -301,6 +307,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
             ConfigOptions.Options.MaxConcurrency = runOptions.MaxConcurrency
             ConfigOptions.Options.Force = runOptions.Force
             ConfigOptions.Options.Retry = runOptions.Retry
+            ConfigOptions.Options.MaxRetries = runOptions.MaxRetries
             ConfigOptions.Options.LocalOnly = runOptions.LocalOnly
             ConfigOptions.Options.StartedAt = runOptions.StartedAt
             ConfigOptions.Options.Targets = runOptions.Targets
@@ -567,6 +574,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
         0
 
     let run (runArgs: ParseResults<RunArgs>) =
+        let maxRetries = getMaxRetries runArgs
         let wsDir =
             match runArgs.TryGetResult(RunArgs.Workspace) with
             | Some ws -> ws
@@ -599,6 +607,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
                         RunTargetOptions.Force = runArgs.Contains(RunArgs.Force)
                         RunTargetOptions.MaxConcurrency = maxConcurrency
                         RunTargetOptions.Retry = runArgs.Contains(RunArgs.Retry)
+                        RunTargetOptions.MaxRetries = maxRetries
                         RunTargetOptions.StartedAt = DateTime.UtcNow
                         RunTargetOptions.IsLog = false
                         RunTargetOptions.Targets = Set targets
@@ -642,6 +651,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
             RunTargetOptions.Force = explainArgs.Contains(ExplainArgs.Force)
             RunTargetOptions.MaxConcurrency = max 1 (Environment.ProcessorCount / 2)
             RunTargetOptions.Retry = explainArgs.Contains(ExplainArgs.Retry)
+            RunTargetOptions.MaxRetries = 1
             RunTargetOptions.StartedAt = DateTime.UtcNow
             RunTargetOptions.IsLog = false
             RunTargetOptions.Targets = Set targets
@@ -710,6 +720,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
                         RunTargetOptions.Force = false
                         RunTargetOptions.MaxConcurrency = 1
                         RunTargetOptions.Retry = false
+                        RunTargetOptions.MaxRetries = 1
                         RunTargetOptions.StartedAt = DateTime.UtcNow
                         RunTargetOptions.IsLog = false
                         RunTargetOptions.Targets = Set targets
@@ -749,6 +760,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
                         RunTargetOptions.Force = false
                         RunTargetOptions.MaxConcurrency = Int32.MaxValue
                         RunTargetOptions.Retry = true
+                        RunTargetOptions.MaxRetries = 1
                         RunTargetOptions.StartedAt = DateTime.UtcNow
                         RunTargetOptions.IsLog = false
                         RunTargetOptions.Targets = Set [ "serve" ]
@@ -808,6 +820,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
                         RunTargetOptions.Force = false
                         RunTargetOptions.MaxConcurrency = 1
                         RunTargetOptions.Retry = false
+                        RunTargetOptions.MaxRetries = 1
                         RunTargetOptions.StartedAt = DateTime.UtcNow
                         RunTargetOptions.IsLog = true
                         RunTargetOptions.Targets = Set targets

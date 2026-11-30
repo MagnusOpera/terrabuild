@@ -136,7 +136,8 @@ module internal Build =
 
     [<RequireQualifiedAccess>]
     type CompleteBuildInput =
-        { Success: bool }
+        { Success: bool
+          Execution: Contracts.BuildExecutionReport option }
 
     [<RequireQualifiedAccess>]
     type AddArtifactInput =
@@ -220,8 +221,9 @@ module internal Build =
           UseArtifactInput.ProductionId = productionId }
         |> Http.useArtifact<UseArtifactInput, Unit> headers $"/builds/{buildId}/use-artifact"
 
-    let completeBuild headers buildId success: Unit =
-        { CompleteBuildInput.Success = success }
+    let completeBuild headers buildId success execution: Unit =
+        { CompleteBuildInput.Success = success
+          CompleteBuildInput.Execution = execution }
         |> Http.post headers $"/builds/{buildId}/complete"
 
     let uploadBuildGraph headers buildId graphHash environment (nodes: BuildGraphNode list): Unit =
@@ -339,8 +341,8 @@ type Client(workspaceId: string, accessToken: string, options: ConfigOptions.Opt
         member _.UploadBuildGraph graphHash environment nodes =
             Build.uploadBuildGraph headers buildId.Value graphHash environment nodes
 
-        member _.CompleteBuild success =
-            Build.completeBuild headers buildId.Value success
+        member _.CompleteBuild success execution =
+            Build.completeBuild headers buildId.Value success execution
 
         member _.AddArtifact project projectName target projectHash targetHash files success startedAt endedAt provenance =
             Build.addArtifact headers buildId.Value project projectName target projectHash targetHash files success startedAt endedAt provenance

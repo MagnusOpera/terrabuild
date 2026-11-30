@@ -245,6 +245,15 @@ jq '.results[] | select(.status == "failure")' terrabuild-debug.json
 jq '.executions[] | select(any(.operations[]; .exitCode != 0))' terrabuild-debug.json
 ```
 
+A failed execution automatically retries once by default. `--max-retries N` configures additional attempts; `0` disables them. This is separate from `--retry`, which replaces a previously cached failure. Inspect recovered failures as well as final failures:
+
+```bash
+jq '.run.maxRetries' terrabuild-debug.json
+jq '.executions[] | select(.attempts | length > 1) | {id, kind, attempts, operations}' terrabuild-debug.json
+```
+
+`attempts` records current execution attempts with one-based numbers, start offsets, durations, exit codes, and `isSuccessful` outcomes. `execution-retry` timeline events mark retries; `operations[].attempt` links commands and logs to their attempt. A batch retries as one execution; join through `batches[].members`. Prefer the success flag over a nonzero exit code, since an operation's error level may allow that code. Cached restores and summaries have no current attempts, although their logs can show previous execution attempts. Retry commands run again from the beginning in the same working directory. Connected Insights builds report retries independently of `--debug`; Build Info shows retry counts, attempt outcomes, and timing. Reports identify batch members so one batch retry is not counted once per logical task.
+
 Use `terrabuild-debug.log` for Terrabuild exceptions, infrastructure errors, or failures that occurred before an operation log was created.
 
 Do not treat `blocked` results as additional command failures. Start from the

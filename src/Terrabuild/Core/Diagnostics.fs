@@ -109,6 +109,8 @@ type BatchReport = {
 }
 
 type OperationReport = {
+    // Optional for compatibility with older schema-6 reports.
+    Attempt: int option
     MetaCommand: string
     Command: string
     ArgumentsHash: string
@@ -122,6 +124,7 @@ type ExecutionReport = {
     Id: string
     Kind: string
     Events: DiagnosticsTelemetry.TaskEvent list
+    Attempts: DiagnosticsTelemetry.ExecutionAttempt list option
     LockWaitMs: float option
     DurationMs: float option
     Operations: OperationReport list
@@ -177,6 +180,7 @@ type RunReport = {
     Engine: string
     Force: bool
     Retry: bool
+    MaxRetries: int option
     LocalOnly: bool
     MaxConcurrency: int
     VariableNames: string list
@@ -687,16 +691,18 @@ let private executionReports
                     match cache.TryGetSummaryOnly useRemote (GraphDef.buildCacheKey node) with
                     | Some (_, summary) ->
                         summary.Operations
+                        |> List.mapi (fun index operations ->
+                            operations |> List.map (fun (operation: Cache.OperationSummary) -> {
+                                OperationReport.Attempt = Some (index + 1)
+                                MetaCommand = operation.MetaCommand
+                                Command = operation.Command
+                                ArgumentsHash = operation.Arguments |> normalizeOperationArguments options |> Hash.sha256
+                                Container = operation.Container
+                                DurationMs = roundMs operation.Duration.TotalMilliseconds
+                                ExitCode = operation.ExitCode
+                                Log = operation.Log
+                            }))
                         |> List.collect id
-                        |> List.map (fun (operation: Cache.OperationSummary) -> {
-                            OperationReport.MetaCommand = operation.MetaCommand
-                            Command = operation.Command
-                            ArgumentsHash = operation.Arguments |> normalizeOperationArguments options |> Hash.sha256
-                            Container = operation.Container
-                            DurationMs = roundMs operation.Duration.TotalMilliseconds
-                            ExitCode = operation.ExitCode
-                            Log = operation.Log
-                        })
                     | None -> []
                 | None -> []
             | _ -> []
@@ -704,6 +710,11 @@ let private executionReports
             ExecutionReport.Id = taskId
             Kind = kind
             Events = events
+            Attempts =
+                telemetry.ExecutionAttempts
+                |> List.filter (fun attempt -> attempt.TaskId = taskId)
+                |> List.map (fun attempt -> { attempt with StartedOffsetMs = roundMs attempt.StartedOffsetMs; DurationMs = roundMs attempt.DurationMs })
+                |> Some
             LockWaitMs = lockWaitDuration events
             DurationMs = eventDuration events
             Operations = operations
@@ -823,6 +834,7 @@ let build (context: Context) =
             Engine = (string context.Options.Engine).ToLowerInvariant()
             Force = context.Options.Force
             Retry = context.Options.Retry
+            MaxRetries = Some context.Options.MaxRetries
             LocalOnly = context.Options.LocalOnly
             MaxConcurrency = context.Options.MaxConcurrency
             VariableNames = context.Options.Variables |> Map.keys |> Seq.sort |> List.ofSeq
