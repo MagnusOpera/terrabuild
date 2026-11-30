@@ -75,7 +75,7 @@ let validate (context: Protocol.ActionContext) (args: string option) =
 /// <param name="workspace" default="" example="&quot;dev&quot;">Workspace name (`default` when omitted).</param>
 /// <param name="create" default="true" example="true">Adds `-or-create`.</param>
 /// <param name="args" default="" example="&quot;-no-color&quot;">Extra `terraform workspace select` arguments.</param>
-[<export([Cache Never])>]
+[<export([Cache Never; Idempotent])>]
 let select (context: Protocol.ActionContext) (workspace: string option) (create: bool option) (args: string option) =
   let preservation = if Option.isNone args then Unaffected else Broken
   let workspace = workspace |> Option.defaultValue "default"

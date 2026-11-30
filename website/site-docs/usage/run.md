@@ -50,7 +50,7 @@ Use [explain](./explain) for a readable account of the planned decisions, [logs]
 
 ## Automatic retries
 
-An idempotent command can safely run again after a partial failure. A target is retryable by default when all its commands have a named export marked idempotent. For example, Terraform `plan` is idempotent, so a target containing just that command can retry. Adding Terraform `apply` makes the target ineligible by default.
+An idempotent command can safely run again after a partial failure. A target is retryable by default when the export used for each command is marked `Idempotent`. This also applies to fallback dispatch, such as the no-op `@null` handler. A target containing only Terraform `plan` can retry. Adding Terraform `apply` makes the target ineligible by default.
 
 Set `retryable = true` or `retryable = false` to override the default. A [project target](../project/target.md) takes precedence over the matching [workspace target](../workspace/target.md). Set `true` only if the entire target is safe to replay, including any shell commands or other commands handled by fallback dispatch.
 

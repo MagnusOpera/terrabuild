@@ -83,7 +83,7 @@
       "artifacts": "managed",
       "build": "always",
       "batchMode": "single",
-      "retryable": false,
+      "retryable": true,
       "action": "exec",
       "actionReason": "forced-cli",
       "actionDependencies": [],

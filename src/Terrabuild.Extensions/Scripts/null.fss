@@ -6,7 +6,7 @@ let defaults (context: Protocol.ExtensionContext) =
     DependencyResolution = None
     Outputs = []
     Dependencies = [] }
-[<export([Dispatch; Cache Never])>]
+[<export([Dispatch; Cache Never; Idempotent])>]
 let dispatch (context: Protocol.ActionContext) =
   { PlatformSensitivity = None
     PreserveProvenance = Unaffected

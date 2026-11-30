@@ -97,7 +97,7 @@ With this fallback, `my_extension lint { }` invokes `dispatch` with `context.Com
 
 ## Export metadata
 
-Use `[<export([Cache Remote; Idempotent])>]` to declare that a named command can safely run again after a partial failure. Terrabuild uses that flag when deriving target retry eligibility. A fallback `Dispatch` command is ineligible by default.
+Use `[<export([Cache Remote; Idempotent])>]` to opt a command into automatic retries after a partial failure. Terrabuild reads the flag from the export it resolves. Add it to a `Dispatch` export only when every command handled by that fallback can be replayed.
 
 Attach execution flags directly to the function's export attribute. Flags are `Protocol.ExportFlag` union cases, not strings.
 

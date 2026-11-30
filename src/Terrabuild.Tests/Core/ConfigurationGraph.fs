@@ -471,12 +471,13 @@ let private assertKnownErrorContains (expected: string) action =
     assertKnownErrorContainsAll [ expected ] action
 
 [<Test>]
-let ``retry eligibility follows named exports and target override precedence`` () =
+let ``retry eligibility follows resolved exports and target override precedence`` () =
     withTempWorkspace (fun workspace ->
         writeFile workspace "WORKSPACE" """
 workspace {}
 target safe {}
 target fallback {}
+target unannotated {}
 target mixed {}
 target inherited { retryable = true }
 target disabled { retryable = true }
@@ -486,9 +487,10 @@ target enabled { retryable = false }
 project app { @shell {} }
 target safe { @null fake {} }
 target fallback { @null unknown {} }
+target unannotated { @shell echo {} }
 target mixed {
   @null fake {}
-  @null unknown {}
+  @shell echo {}
 }
 target inherited { @shell echo {} }
 target disabled {
@@ -500,7 +502,7 @@ target enabled {
   @shell echo {}
 }
 """
-        let expected = Map [ "safe", true; "fallback", false; "mixed", false
+        let expected = Map [ "safe", true; "fallback", true; "unannotated", false; "mixed", false
                              "inherited", true; "disabled", false; "enabled", true ]
         let stages = runPipeline (baseOptions workspace (expected |> Map.keys |> Set.ofSeq))
         stages.ResolvedGraph.Nodes

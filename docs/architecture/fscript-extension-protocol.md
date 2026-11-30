@@ -104,7 +104,7 @@ Supported flags:
 
 - `Dispatch`
 - `Default`
-- `Idempotent` declares safe replay after a partial failure for a named command. Dispatch handlers do not contribute to default retry eligibility.
+- `Idempotent` opts a command into replay after a partial failure. On a `Dispatch` export it applies to every command the handler serves.
 - cacheability: `Cache Never`, `Cache Local`, `Cache External`, `Cache Remote`
 
 Preservation is a discriminated-union **command output**, not an export flag.

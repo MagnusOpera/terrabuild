@@ -93,7 +93,7 @@ let install (context: Protocol.ActionContext) (update: bool option) (ignore_engi
 
 /// <summary>Runs the `build` script via `yarn build`.</summary>
 /// <param name="args" default="" example="&quot;--verbose&quot;">Extra arguments after `--`.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let build (context: Protocol.ActionContext) (args: string option) =
   let command =
     ""
@@ -109,7 +109,7 @@ let build (context: Protocol.ActionContext) (args: string option) =
 
 /// <summary>Runs the `test` script via `yarn test`.</summary>
 /// <param name="args" default="" example="&quot;--verbose&quot;">Extra arguments after `--`.</param>
-[<export([Cache Remote])>]
+[<export([Cache Remote; Idempotent])>]
 let test (context: Protocol.ActionContext) (args: string option) =
   let command =
     ""

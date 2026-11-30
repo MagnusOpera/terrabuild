@@ -420,14 +420,13 @@ let private buildScriptExtension (scriptPath: string) : Extension =
                     fromFunctionOrder
 
             let batchability, platformSensitivity = functionProperties[functionName]
-            let isDispatch = flags |> List.contains "dispatch"
             { Name = commandName
-              IsDispatch = isDispatch
+              IsDispatch = flags |> List.contains "dispatch"
               Weight = None
               Title = commandDoc.Title
               Cacheability = toCacheability flags
               Batchability = batchability |> Option.defaultWith (fun () -> flags |> List.contains "batchable")
-              IsIdempotent = not isDispatch && List.contains "idempotent" flags
+              IsIdempotent = List.contains "idempotent" flags
               PlatformSensitivity = commandDoc.PlatformSensitivity |> Option.defaultValue platformSensitivity
               Summary = commandDoc.Summary |> Option.defaultValue ""
               Parameters = commandParameters })
