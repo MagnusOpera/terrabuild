@@ -734,6 +734,40 @@ target build { @shell echo { args = "build" } }
         targetHash "staging" |> should not' (equal (targetHash "live")))
 
 [<Test>]
+let ``Environment-sensitive opt-in adds evaluated values to resolved cache keys`` () =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" """
+workspace {}
+extension @shell {}
+target build {
+  environment_sensitive = true
+}
+"""
+        // The sensitive value only selects the lock: it never reaches the resolved operations.
+        writeFile workspace "PROJECT" """
+project app { @shell {} }
+target build {
+  lock = terrabuild.environment
+  @shell echo { args = "build" }
+}
+"""
+
+        let resolvedNode environment =
+            let options = {
+                baseOptions workspace (Set [ "build" ]) with
+                    ConfigOptions.Options.Environment = Some environment
+            }
+            (runPipeline options).ResolvedGraph.Nodes
+            |> Map.values
+            |> Seq.exactlyOne
+
+        let staging = resolvedNode "staging"
+        let live = resolvedNode "live"
+        staging.Operations |> List.map GraphDef.operationCacheInput
+        |> should equal (live.Operations |> List.map GraphDef.operationCacheInput)
+        GraphDef.buildCacheKey staging |> should not' (equal (GraphDef.buildCacheKey live)))
+
+[<Test>]
 let ``Environment-neutral target hashes stay stable across environments`` () =
     withTempWorkspace (fun workspace ->
         writeFile workspace "WORKSPACE" """

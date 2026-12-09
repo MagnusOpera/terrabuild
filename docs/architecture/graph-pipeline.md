@@ -80,7 +80,7 @@ Resolves operations and final cache inputs for each selected node.
   artifact mode. Command order therefore controls artifact ownership; an explicit
   target `artifacts` value overrides that default.
 - Marks a node non-batchable when any command says it is not batchable.
-- Computes the final target hash from project hash, target hash, resolved operations, and dependency target hashes.
+- Computes the final target hash from project hash, target hash, resolved operations, dependency target hashes, and, for `environment_sensitive = true` targets, the sensitive input value hashes.
 - Adds a one-way aggregate fingerprint of declared forwarded environment names and values to resolved operation cache inputs without retaining their plaintext values.
 - Applies explicit target cache overrides.
 - Clears outputs when artifacts are not cacheable.

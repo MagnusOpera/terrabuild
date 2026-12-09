@@ -128,6 +128,15 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
                 && (contentDependencies |> Seq.forall (fun childId -> allNodes[childId].CanReuseCache))
             let opsCmds = ops |> List.map operationCacheInput
             let outputsHash = outputsCacheInput targetConfig.Outputs
+            // Opted-in targets get an environment-specific cache key even when the
+            // sensitive values do not reach the resolved operations.
+            let environmentInputs =
+                if targetConfig.EnvironmentSensitive = Some true then
+                    targetConfig.EvaluationInputs
+                    |> environmentSensitiveInputs
+                    |> List.collect (fun input -> [ input.Name; input.ValueHash ])
+                else
+                    []
             let targetContent =
                 opsCmds @ [
                     yield projectConfig.Hash
@@ -136,6 +145,7 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
                     yield!
                         contentDependencies
                         |> Seq.map (fun childId -> allNodes[childId].TargetHash)
+                    yield! environmentInputs
                 ]
             let targetHash = targetContent |> Hash.sha256strings
 
