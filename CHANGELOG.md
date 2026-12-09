@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Stop citing unconfirmed cached external dependency productions so Insights reporting does not fail otherwise successful builds.
+
 ## [0.211.5]
 
 - Stop attributing a cached production to targets whose reuse Insights rejected.

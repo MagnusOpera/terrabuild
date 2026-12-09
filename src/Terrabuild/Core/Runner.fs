@@ -476,9 +476,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                     | true, production -> Some production
                     | _ ->
                         match graph.Nodes |> Map.tryFind id with
-                        // Unscheduled dependencies (such as external artifacts) still contribute
-                        // their cached production to the lineage of executing targets.
-                        | Some dependency when not dependency.Required && dependency.CanReuseCache ->
+                        | Some dependency when dependency.Action = GraphDef.RunAction.Ignore && dependency.CanReuseCache ->
                             let cached = cache.TryGetSummaryOnly (GraphDef.isRemoteCacheable options dependency) (GraphDef.buildCacheKey dependency)
                             let production = cached |> Option.bind (fun (_, summary) -> if summary.IsSuccessful then summary.Provenance else None)
                             try

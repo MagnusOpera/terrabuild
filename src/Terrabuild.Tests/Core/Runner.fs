@@ -1441,7 +1441,7 @@ let ``batch members preserve logical lineage and publish dependencies first`` ()
         api.AddCalls |> List.map (fun (_, _, _, hash, _, _, _, _, _) -> hash) |> should equal [upstream.ProjectHash; downstream.ProjectHash])
 
 [<Test>]
-let ``unscheduled external dependencies contribute their cached production to lineage`` () =
+let ``unscheduled external dependencies do not cite unconfirmed cached productions`` () =
     withTempWorkspace (fun workspace ->
         let image =
             { buildNode "image" workspace "dist" GraphDef.RunAction.Restore [] with
@@ -1468,8 +1468,8 @@ let ``unscheduled external dependencies contribute their cached production to li
         summary.Nodes.ContainsKey image.Id |> should equal false
         let produced = summary.Nodes[deploy.Id].Provenance.Value
         produced.Dependencies |> List.map (fun dependency -> dependency.NodeId, dependency.ProductionId)
-        |> should equal [ image.Id, Some "image-production" ]
-        api.UseCalls |> should equal [ (image.ProjectHash, image.TargetHash) ])
+        |> shouldEqual [ image.Id, None ]
+        api.UseCalls |> should be Empty)
 
 [<Test>]
 let ``resolution carries invoked declaration without changing operation cache input`` () =
