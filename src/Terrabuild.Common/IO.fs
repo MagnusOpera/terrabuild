@@ -77,9 +77,48 @@ let enumerateFilesBut (matches: string seq) (ignores: string set) rootdir =
         |> List.ofSeq
     result
 
-let copyFiles (targetDir: string) (baseDir: string) (entries: string list) =
+/// Directory name standing for ".." when an output declared outside its project directory
+/// (for example "../../apidefs/api.json") is stored under a cache, staging or backup directory.
+/// Without it, joining the relative path would write the file outside that directory.
+[<Literal>]
+let StoredParentSegment = "__terrabuild_parent__"
+
+/// Segments of a filesystem path. Only platform separators split it: on Unix a backslash is a valid filename character.
+let private pathSegments (path: string) =
+    path.Split([| Path.DirectorySeparatorChar; Path.AltDirectorySeparatorChar |], StringSplitOptions.RemoveEmptyEntries)
+
+/// Number of leading ".." segments of an output pattern. Patterns accept both '/' and '\' as separators.
+let outputParentDepth (output: string) =
+    output.Split([| '/'; '\\' |], StringSplitOptions.RemoveEmptyEntries)
+    |> Seq.filter (fun segment -> segment <> ".")
+    |> Seq.takeWhile (fun segment -> segment = "..")
+    |> Seq.length
+
+/// Converts a path relative to a project directory into one that stays under the storage directory.
+let toStoredRelativePath (relative: string) =
+    let segments = relative |> pathSegments
+    if segments |> Array.contains StoredParentSegment then
+        Errors.raiseInvalidArg $"Output path '{relative}' uses the reserved directory name '{StoredParentSegment}'"
+    segments
+    |> Array.map (fun segment -> if segment = ".." then StoredParentSegment else segment)
+    |> String.concat (string Path.DirectorySeparatorChar)
+
+/// Converts a stored relative path back to a path relative to the project directory.
+/// Parent segments are accepted only as a prefix no deeper than maxParentDepth.
+let fromStoredRelativePath (maxParentDepth: int) (stored: string) =
+    let segments = stored |> pathSegments
+    if segments |> Array.contains ".." then
+        Errors.raiseInvalidArg $"Stored output path '{stored}' must not contain '..'"
+    let depth = segments |> Seq.takeWhile (fun segment -> segment = StoredParentSegment) |> Seq.length
+    if segments |> Seq.skip depth |> Seq.contains StoredParentSegment || depth > maxParentDepth then
+        Errors.raiseInvalidArg $"Stored output path '{stored}' escapes the declared outputs"
+    segments
+    |> Array.map (fun segment -> if segment = StoredParentSegment then ".." else segment)
+    |> String.concat (string Path.DirectorySeparatorChar)
+
+let private copyFilesWith (mapRelative: string -> string) (targetDir: string) (baseDir: string) (entries: string list) =
     for entry in entries do
-        let relative = FS.relativePath baseDir entry
+        let relative = FS.relativePath baseDir entry |> mapRelative
         let target = FS.combinePath targetDir relative
         let targetDir = FS.parentDirectory target |> Option.get
         Directory.CreateDirectory targetDir |> ignore
@@ -95,6 +134,18 @@ let copyFiles (targetDir: string) (baseDir: string) (entries: string list) =
         | Null -> File.Copy(entry, target, true)
     if entries |> List.isEmpty then None
     else Some targetDir
+
+/// Copies project files under targetDir, keeping files declared outside the project under targetDir.
+let copyFiles (targetDir: string) (baseDir: string) (entries: string list) =
+    copyFilesWith toStoredRelativePath targetDir baseDir entries
+
+/// Copies stored files between storage directories without changing their relative paths.
+let copyStoredTree (targetDir: string) (baseDir: string) (entries: string list) =
+    copyFilesWith id targetDir baseDir entries
+
+/// Copies files stored by copyFiles back to the project directory targetDir.
+let copyStoredFiles (maxParentDepth: int) (targetDir: string) (baseDir: string) (entries: string list) =
+    copyFilesWith (fromStoredRelativePath maxParentDepth) targetDir baseDir entries
 
 
 

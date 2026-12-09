@@ -421,6 +421,77 @@ let ``failed restore rolls the workspace back`` () =
         ))
 
 [<Test>]
+let ``restore brings back outputs declared outside the project directory`` () =
+    withTempDir (fun root ->
+        withHomeDir root (fun () ->
+            let project = Path.Combine(root, "workspace", "src", "apps", "api")
+            let output = Path.Combine(root, "workspace", "src", "apidefs", "api.json")
+            Directory.CreateDirectory(project) |> ignore
+            Directory.CreateDirectory(Path.GetDirectoryName(output)) |> ignore
+            File.WriteAllText(output, "cached")
+
+            let id = "project-hash/build/outside-project"
+            let cache = Cache.Cache(FakeStorage(), None) :> Cache.ICache
+            let entry = cache.GetEntry false id
+            entry.StoreOutputs project [ output ] |> should equal Cache.OutputState.Stored
+            entry.Complete(summary (Some "outputs")) |> ignore
+            File.WriteAllText(output, "stale")
+
+            cache.Restore false id (Set [ "../../apidefs/api.json" ]) project |> shouldNotEqual None
+
+            File.ReadAllText(output) |> should equal "cached"
+            Directory.Exists(Path.Combine(root, "workspace", "src", "apps", "apidefs")) |> should equal false
+            Directory.EnumerateDirectories(Path.Combine(root, "workspace"), "apidefs", SearchOption.AllDirectories)
+            |> Seq.toList
+            |> should equal [ Path.GetDirectoryName(output) ]
+            Directory.Exists(Path.Combine(root, ".terrabuild", "cache", "project-hash", "build", "apidefs")) |> should equal false
+        ))
+
+[<Test>]
+let ``cache entries written before the external output layout are never reused`` () =
+    // Before layout 2, outputs outside the project were copied outside the cache entry and the entry
+    // was recorded as empty: restoring it deleted the output. Such targets must not get their pre-fix key.
+    let preFixOutputsCacheInput (outputs: string list) = outputs |> List.sort |> Hash.sha256strings
+
+    let external = [ "dist/**"; "../../apidefs/api.json" ]
+    GraphPipeline.Resolve.outputsCacheInput external
+    |> shouldNotEqual (preFixOutputsCacheInput external)
+
+    let internal' = [ "dist/**"; "bin/" ]
+    GraphPipeline.Resolve.outputsCacheInput internal'
+    |> should equal (preFixOutputsCacheInput internal')
+
+[<Test>]
+let ``failed restore rolls back outputs declared outside the project directory`` () =
+    withTempDir (fun root ->
+        withHomeDir root (fun () ->
+            let project = Path.Combine(root, "workspace", "app")
+            let shared = Path.Combine(root, "workspace", "shared")
+            let sourceProject = Path.Combine(root, "source", "app")
+            let sourceShared = Path.Combine(root, "source", "shared")
+            Directory.CreateDirectory(project) |> ignore
+            Directory.CreateDirectory(Path.Combine(shared, "z-conflict")) |> ignore
+            Directory.CreateDirectory(sourceProject) |> ignore
+            Directory.CreateDirectory(sourceShared) |> ignore
+            File.WriteAllText(Path.Combine(shared, "a.txt"), "original")
+            File.WriteAllText(Path.Combine(sourceShared, "a.txt"), "replacement")
+            File.WriteAllText(Path.Combine(sourceShared, "z-conflict"), "cannot replace a directory")
+
+            let id = "project-hash/build/outside-project-rollback"
+            let cache = Cache.Cache(FakeStorage(), None) :> Cache.ICache
+            let entry = cache.GetEntry false id
+            entry.StoreOutputs sourceProject (IO.enumerateFiles sourceShared) |> ignore
+            entry.Complete(summary (Some "outputs")) |> ignore
+
+            (fun () -> cache.Restore false id (Set [ "../shared/**" ]) project |> ignore)
+            |> should throw typeof<IOException>
+
+            File.ReadAllText(Path.Combine(shared, "a.txt")) |> should equal "original"
+            Directory.Exists(Path.Combine(shared, "z-conflict")) |> should equal true
+            Directory.EnumerateDirectories(Path.Combine(root, "workspace"), ".terrabuild-restore-*") |> Seq.isEmpty |> should equal true
+        ))
+
+[<Test>]
 let ``restore recovery rolls back a transaction interrupted while applying`` () =
     withTempDir (fun root ->
         withHomeDir root (fun () ->

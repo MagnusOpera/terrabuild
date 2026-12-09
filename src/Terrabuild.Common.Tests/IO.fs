@@ -116,6 +116,69 @@ let ``copy replaces destination links without writing through them`` () =
         File.ReadAllText(Path.Combine(copied, "output.txt")) |> should equal "new output"
         Assert.That(isNull (FileInfo(Path.Combine(copied, "output.txt")).LinkTarget), Is.True))
 
+[<Test>]
+let ``copy keeps outputs declared outside the project under the target directory`` () =
+    withOutputDirectory (fun root ->
+        let project = Path.Combine(root, "src", "apps", "api")
+        let output = Path.Combine(root, "src", "apidefs", "api.json")
+        let stored = Path.Combine(root, "cache", "outputs")
+        Directory.CreateDirectory(project) |> ignore
+        Directory.CreateDirectory(Path.GetDirectoryName(output)) |> ignore
+        File.WriteAllText(output, "spec")
+
+        IO.copyFiles stored project [ output ] |> ignore
+
+        let storedFile = Path.Combine(stored, IO.StoredParentSegment, IO.StoredParentSegment, "apidefs", "api.json")
+        File.ReadAllText(storedFile) |> should equal "spec"
+        Directory.Exists(Path.Combine(root, "apidefs")) |> should equal false
+
+        File.Delete(output)
+        IO.copyStoredFiles 2 project stored [ storedFile ] |> ignore
+        File.ReadAllText(output) |> should equal "spec")
+
+[<Test>]
+let ``copy keeps backslashes in Unix filenames`` () =
+    if OperatingSystem.IsWindows() then Assert.Ignore("Backslash is a path separator on Windows")
+    withOutputDirectory (fun root ->
+        let project = Path.Combine(root, "project")
+        let stored = Path.Combine(root, "stored")
+        Directory.CreateDirectory(Path.Combine(project, "a")) |> ignore
+        let backslashed = Path.Combine(project, @"a\b.txt")
+        let nested = Path.Combine(project, "a", "b.txt")
+        File.WriteAllText(backslashed, "backslash")
+        File.WriteAllText(nested, "nested")
+
+        IO.copyFiles stored project [ backslashed; nested ] |> ignore
+
+        File.ReadAllText(Path.Combine(stored, @"a\b.txt")) |> should equal "backslash"
+        File.ReadAllText(Path.Combine(stored, "a", "b.txt")) |> should equal "nested"
+
+        File.Delete(backslashed)
+        File.Delete(nested)
+        IO.copyStoredFiles 0 project stored (IO.enumerateFiles stored) |> ignore
+
+        File.ReadAllText(backslashed) |> should equal "backslash"
+        File.ReadAllText(nested) |> should equal "nested")
+
+[<Test>]
+let ``output parent depth counts leading parent segments`` () =
+    IO.outputParentDepth "dist/**" |> should equal 0
+    IO.outputParentDepth "../../apidefs/api.json" |> should equal 2
+    IO.outputParentDepth "./../shared/**" |> should equal 1
+    IO.outputParentDepth @"..\shared\out.txt" |> should equal 1
+
+[<TestCase("__terrabuild_parent__/__terrabuild_parent__/etc/passwd")>]
+[<TestCase("dist/__terrabuild_parent__/__terrabuild_parent__/x")>]
+[<TestCase("../x")>]
+let ``stored paths cannot escape the declared outputs`` (stored: string) =
+    (fun () -> IO.fromStoredRelativePath 1 stored |> ignore)
+    |> should throw typeof<Errors.TerrabuildException>
+
+[<Test>]
+let ``project paths using the reserved parent name are rejected`` () =
+    (fun () -> IO.toStoredRelativePath "dist/__terrabuild_parent__/x" |> ignore)
+    |> should throw typeof<Errors.TerrabuildException>
+
 [<TestCase("/outside")>]
 [<TestCase("../../../outside")>]
 let ``tar rejects symbolic links outside its extraction directory`` linkTarget =

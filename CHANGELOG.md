@@ -5,6 +5,7 @@ All notable changes to Terrabuild are documented in this file.
 ## [Unreleased]
 
 - Publish the Terrabuild v0.211.2 documentation in Stable.
+- Fix cache restores deleting outputs declared outside the project directory (such as `../../apidefs/api.json`) and leaving stray copies beside the project; such targets rebuild once after upgrading.
 
 ## [0.211.2]
 

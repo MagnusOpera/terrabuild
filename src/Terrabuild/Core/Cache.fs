@@ -296,9 +296,12 @@ let private restoreIndexPath transactionDir =
     let id = (Hash.sha256 transactionDir).ToLowerInvariant()
     FS.combinePath (restoreIndexDirectory()) $"{id}.json"
 
-let private moveFiles targetDir baseDir files =
+let private maxOutputParentDepth (outputs: string seq) =
+    outputs |> Seq.map IO.outputParentDepth |> Seq.fold max 0
+
+let private moveStoredFiles maxParentDepth targetDir baseDir files =
     for file in files do
-        let relative = FS.relativePath baseDir file
+        let relative = FS.relativePath baseDir file |> IO.fromStoredRelativePath maxParentDepth
         let target = FS.combinePath targetDir relative
         target
         |> FS.parentDirectory
@@ -328,7 +331,8 @@ let private rollbackRestore transactionDir (transaction: RestoreTransaction) =
     (IO.createSnapshot (Set transaction.Outputs) transaction.ProjectDirectory).TimestampedFiles.Keys
     |> Seq.iter File.Delete
     if Directory.Exists backupDir then
-        IO.copyFiles transaction.ProjectDirectory backupDir (IO.enumerateFiles backupDir) |> ignore
+        let maxParentDepth = maxOutputParentDepth transaction.Outputs
+        IO.copyStoredFiles maxParentDepth transaction.ProjectDirectory backupDir (IO.enumerateFiles backupDir) |> ignore
 
 let private restoreTransactionPrefix projectDirectory =
     let projectHash = (Hash.sha256 projectDirectory).Substring(0, 12).ToLowerInvariant()
@@ -454,7 +458,7 @@ let private restoreOutputsTransaction cachedOutputs outputs projectDirectory =
             |> Json.Serialize
             |> writeRestoreFile transactionDir restoreMetadataFilename
             cachedOutputs
-            |> Option.iter (fun cachedOutputs -> IO.copyFiles stagedDir cachedOutputs cachedFiles |> ignore)
+            |> Option.iter (fun cachedOutputs -> IO.copyStoredTree stagedDir cachedOutputs cachedFiles |> ignore)
             IO.copyFiles backupDir projectDirectory currentFiles |> ignore
             writeRestoreState transactionDir restorePrepared
             // From this point forward the transaction may mutate workspace files and must be globally discoverable.
@@ -463,7 +467,7 @@ let private restoreOutputsTransaction cachedOutputs outputs projectDirectory =
             try
                 writeRestoreState transactionDir restoreApplying
                 currentFiles |> List.iter File.Delete
-                IO.enumerateFiles stagedDir |> moveFiles projectDirectory stagedDir
+                IO.enumerateFiles stagedDir |> moveStoredFiles (maxOutputParentDepth outputs) projectDirectory stagedDir
                 writeRestoreState transactionDir restoreCommitted
                 cleanup <- true
             with _ ->

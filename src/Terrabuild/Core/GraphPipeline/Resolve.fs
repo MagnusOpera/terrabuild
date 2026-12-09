@@ -7,6 +7,22 @@ open Serilog
 open System
 open GraphDef
 
+/// Cache layout of outputs declared outside the project directory (such as "../../apidefs/api.json").
+/// Before layout 2, such outputs were copied outside the cache entry and their entries restore nothing,
+/// so targets declaring them get distinct cache keys: pre-layout-2 entries are never restored, and
+/// earlier Terrabuild versions never restore entries stored with the new layout.
+[<Literal>]
+let private ExternalOutputsLayout = "external-outputs-layout:2"
+
+/// Cache-key input for a target's declared outputs. Unchanged for outputs inside the project directory.
+let internal outputsCacheInput (outputs: string seq) =
+    let sorted = outputs |> Seq.sort |> List.ofSeq
+    let outputsHash = sorted |> Hash.sha256strings
+    if sorted |> List.exists (fun output -> IO.outputParentDepth output > 0) then
+        Hash.sha256strings [ outputsHash; ExternalOutputsLayout ]
+    else
+        outputsHash
+
 let private resolveCacheability extensionName command script =
     match Extensions.getScriptCacheability command (Some script) with
     | Some cacheability ->
@@ -111,10 +127,7 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
                 List.forall operationHasKnownPlatform ops
                 && (contentDependencies |> Seq.forall (fun childId -> allNodes[childId].CanReuseCache))
             let opsCmds = ops |> List.map operationCacheInput
-            let outputsHash =
-                targetConfig.Outputs
-                |> Seq.sort
-                |> Hash.sha256strings
+            let outputsHash = outputsCacheInput targetConfig.Outputs
             let targetContent =
                 opsCmds @ [
                     yield projectConfig.Hash
