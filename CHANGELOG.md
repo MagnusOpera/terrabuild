@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Remove unused completion timestamps from target action evaluation.
 - Capture logs for the dependencies of `terrabuild serve` targets instead of running them attached to the console.
 - Stop batches from silently re-running targets whose cached result is a failure; use `--retry` to rebuild them.
 - Keep batch members restored from cache successful when the rest of the batch fails, so their dependents are no longer blocked.

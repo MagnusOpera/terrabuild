@@ -63,14 +63,14 @@ let build (options: ConfigOptions.Options) (cache: Cache.ICache) (graph: Graph) 
         // task is forced to build
         if node.Build = BuildMode.Always then
             let reason = if options.Force then "forced-cli" else "configured-always"
-            (record RunAction.Exec reason [] None, DateTime.MaxValue)
+            record RunAction.Exec reason [] None
 
         // child task is building (upward cascading)
         elif buildingDependencies <> [] then
-            (record RunAction.Exec "dependency-executed" buildingDependencies None, DateTime.MaxValue)
+            record RunAction.Exec "dependency-executed" buildingDependencies None
 
         elif not node.CanReuseCache then
-            (record RunAction.Exec "execution-platform-unknown" [] None, DateTime.MaxValue)
+            record RunAction.Exec "execution-platform-unknown" [] None
 
         // cache related rules
         elif node.Artifacts <> ArtifactMode.None then
@@ -83,25 +83,25 @@ let build (options: ConfigOptions.Options) (cache: Cache.ICache) (graph: Graph) 
                 // retry requested and task is failed
                 if options.Retry && (not summary.IsSuccessful) then
                     let cache = cacheEvidence "hit" origin (Some "failure") (Some summary.EndedAt)
-                    (record RunAction.Exec "retry-failed-cache" [] cache, DateTime.MaxValue)
+                    record RunAction.Exec "retry-failed-cache" [] cache
                 // task is failed but restorable - ensure it's reported as failed
                 elif not summary.IsSuccessful then
                     let cache = cacheEvidence "hit" origin (Some "failure") (Some summary.EndedAt)
-                    (record RunAction.Summary "cached-failure" [] cache, summary.EndedAt)
+                    record RunAction.Summary "cached-failure" [] cache
                 // task is cached
                 elif cache.CanRestore useRemote cacheEntryId summary then
                     let cache = cacheEvidence "hit" origin (Some "success") (Some summary.EndedAt)
-                    (record RunAction.Restore "cache-hit" [] cache, summary.EndedAt)
+                    record RunAction.Restore "cache-hit" [] cache
                 else
                     let cache = cacheEvidence "miss" origin (Some "success") (Some summary.EndedAt)
-                    (record RunAction.Exec "cache-outputs-missing" [] cache, DateTime.MaxValue)
+                    record RunAction.Exec "cache-outputs-missing" [] cache
             | _ ->
                 let cache = cacheEvidence "miss" None None None
-                (record RunAction.Exec "cache-miss" [] cache, DateTime.MaxValue)
+                record RunAction.Exec "cache-miss" [] cache
 
         // not cacheable
         else
-            (record RunAction.Exec "non-cacheable" [] None, DateTime.MaxValue)
+            record RunAction.Exec "non-cacheable" [] None
 
 
     let rec scheduleNodeAction nodeId =
@@ -113,7 +113,7 @@ let build (options: ConfigOptions.Options) (cache: Cache.ICache) (graph: Graph) 
                 targetNode.Dependencies
                 |> Seq.map (fun projectId ->
                     scheduleNodeAction projectId
-                    hub.GetSignal<DateTime> projectId)
+                    hub.GetSignal<unit> projectId)
                 |> List.ofSeq
             hub.SubscribeBackground $"{nodeId} status" dependencyStatus (fun () ->
                 let buildingDependencies =
@@ -123,10 +123,10 @@ let build (options: ConfigOptions.Options) (cache: Cache.ICache) (graph: Graph) 
                         node.Action = RunAction.Exec && node.Build <> BuildMode.Lazy)
                     |> Seq.sort
                     |> List.ofSeq
-                let nodeAction, buildDate = getNodeAction targetNode buildingDependencies
+                let nodeAction = getNodeAction targetNode buildingDependencies
                 let targetNode = { targetNode with Action = nodeAction }
                 nodes.TryAdd(targetNode.Id, targetNode) |> ignore
-                hub.GetSignal<DateTime>(targetNode.Id).Set(buildDate))
+                hub.GetSignal<unit>(targetNode.Id).Set(()))
 
     graph.RootNodes |> Seq.iter scheduleNodeAction
 
