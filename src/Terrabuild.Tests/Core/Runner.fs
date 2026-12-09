@@ -1506,6 +1506,14 @@ let ``successful and tolerated commands do not consume retries`` code =
         exitCode |> should equal code
         attempts.Length |> should equal 1)
 
+[<TestCase("serve", "serve", true)>]
+[<TestCase("serve", "build", false)>]
+[<TestCase("build", "serve", false)>]
+let ``only served targets run attached to the console`` requestedTarget nodeTarget expected =
+    let options = { baseOptions "." with Targets = Set [ requestedTarget ] }
+    let node = buildNode "node" "." nodeTarget GraphDef.RunAction.Exec []
+    Runner.isConsoleExecution options node |> should equal expected
+
 [<TestCase(0, 0, true)>]
 [<TestCase(1, 0, false)>]
 [<TestCase(2, 2, true)>]

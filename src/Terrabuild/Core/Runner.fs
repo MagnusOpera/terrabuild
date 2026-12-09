@@ -254,6 +254,11 @@ and internal buildCommandsForRuntime (runtime: HostRuntime) (node: GraphDef.Node
 let internal isSuccessfulExitCode errorLevel exitCode =
     exitCode >= 0 && exitCode <= errorLevel
 
+/// `terrabuild serve` attaches only the served targets to the console; their
+/// dependencies still capture logs so cached summaries remain complete.
+let internal isConsoleExecution (options: ConfigOptions.Options) (node: GraphDef.Node) =
+    node.Target = "serve" && options.Targets |> Set.contains "serve"
+
 let execCommands (node: GraphDef.Node) (cacheEntry: Cache.IEntry) (options: ConfigOptions.Options) projectDirectory homeDir tmpDir =
     let stepLogs = List<Cache.OperationSummary>()
     let mutable lastStatusCode = 0
@@ -275,7 +280,7 @@ let execCommands (node: GraphDef.Node) (cacheEntry: Cache.IEntry) (options: Conf
 
         try
             let exitCode =
-                if options.Targets |> Set.contains "serve" then
+                if isConsoleExecution options node then
                     Exec.execConsoleArguments workDir cmd arguments envs
                 else
                     Exec.execCaptureTimestampedOutputArguments workDir cmd arguments envs logFile

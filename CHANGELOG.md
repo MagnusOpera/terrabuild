@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Capture logs for the dependencies of `terrabuild serve` targets instead of running them attached to the console.
 - Stop batches from silently re-running targets whose cached result is a failure; use `--retry` to rebuild them.
 - Keep batch members restored from cache successful when the rest of the batch fails, so their dependents are no longer blocked.
 - Record the provenance and Insights reuse of cached external dependencies (such as pushed images) consumed by executing targets.
