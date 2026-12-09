@@ -4,7 +4,11 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.211.6]
+
 - Stop citing unconfirmed cached external dependency productions so Insights reporting does not fail otherwise successful builds.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.5...v0.211.6
 
 ## [0.211.5]
 
