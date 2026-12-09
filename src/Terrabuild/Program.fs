@@ -405,7 +405,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
 
         let api, cache =
             runPreparation (fun () ->
-                let local cacheScope = None, Cache.Cache(Storages.Factory.create None, None, ?cacheScope = cacheScope) :> Cache.ICache
+                let local cacheScope = None, Cache.Cache(Storages.Factory.create (), None, ?cacheScope = cacheScope) :> Cache.ICache
                 match options.LocalOnly, config.Id with
                 | true, _ | _, None -> local None
                 | false, Some _ when String.IsNullOrWhiteSpace(options.Repository) -> local None

@@ -370,8 +370,6 @@ type private FakeApiClient(?failAddArtifact: bool, ?useArtifactError: exn) =
               Contracts.CommitGraph.GraphHash = "graph"
               Contracts.CommitGraph.Nodes = [] }
 
-        member _.LookupArtifacts _entries = failwith "Unused in this test"
-        member _.GetUploadLocation _path = Uri("https://example.invalid/artifact"), None
 
         member _.AddArtifact project projectName target projectHash targetHash files success startedAt endedAt _provenance =
             if failAddArtifact then
@@ -1030,7 +1028,7 @@ let ``summary reuse rejected by Insights does not carry the cached production`` 
         let api = FakeApiClient(useArtifactError = Contracts.ArtifactUnavailableException("summary-node"))
         let summary = Runner.run (baseOptions workspace) (cache :> Cache.ICache) (Some (api :> Contracts.IApiClient)) graph graph
         api.UseCalls.Length |> should equal 1
-        summary.Nodes[node.Id].Provenance |> should equal None)
+        summary.Nodes[node.Id].Provenance.IsNone |> should equal true)
 
 [<Test>]
 let ``named target lock waits are reported separately from execution`` () =

@@ -58,9 +58,6 @@
     <Compile Include="SourceControls/GitHub.fs" />
     <Compile Include="SourceControls/Factory.fs" />
     <Compile Include="Storages/Local.fs" />
-    <Compile Include="Storages/RemoteStorageBackend.fs" />
-    <Compile Include="Storages/AzureBlobStorage.fs" />
-    <Compile Include="Storages/CloudflareR2.fs" />
     <Compile Include="Storages/Factory.fs" />
     <Compile Include="CLI.fs" />
     <Compile Include="Web/EmbeddedUiFileProvider.fs" />
@@ -79,7 +76,6 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Azure.Storage.Blobs" Version="12.30.1" />
     <PackageReference Include="FSharp.Data" Version="8.2.0" />
     <PackageReference Include="FSharp.SystemTextJson" Version="1.4.36" />
     <PackageReference Include="Argu" Version="6.2.5" />

@@ -80,10 +80,6 @@ and private RecordingApiClient() =
         member _.CompleteBuild _success _execution =
             lifecycle.Enqueue("complete")
 
-        member _.LookupArtifacts _entries = failwith "Unused in this test"
-        member _.GetUploadLocation _path =
-            Uri("https://example.invalid/artifact"), None
-
         member _.GetCommitGraph _repository _commit _environment =
             { Contracts.CommitGraph.Repository = "acme/repo"
               Contracts.CommitGraph.Commit = "base"

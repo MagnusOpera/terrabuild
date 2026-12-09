@@ -189,7 +189,7 @@ let private buildConfig
 let private buildBatchGraph readConfig targets projects configuration environment engine =
     DiagnosticsTelemetry.reset true
     let (options: ConfigOptions.Options), config = readConfig targets projects configuration environment engine
-    let cache = Cache.Cache(Storages.Factory.create None, None) :> Cache.ICache
+    let cache = Cache.Cache(Storages.Factory.create (), None) :> Cache.ICache
     let options = { options with MaxConcurrency = System.Environment.ProcessorCount |> max 1 }
     let fullGraph = GraphPipeline.Node.build options config |> GraphPipeline.Phase.build
     let selectedGraph = GraphPipeline.Selection.build options config fullGraph
@@ -515,7 +515,7 @@ let start (graphArgs: ParseResults<ConsoleArgs>) (logEnabled: bool) (debugEnable
                     lock workspaceLock (fun () ->
                         buildBatchGraph readConfig targets projects configuration environment engine
                     )
-                let cache = Cache.Cache(Storages.Factory.create None, None) :> Cache.ICache
+                let cache = Cache.Cache(Storages.Factory.create (), None) :> Cache.ICache
                 let statuses =
                     graph.Nodes
                     |> Map.toSeq
@@ -652,7 +652,7 @@ let start (graphArgs: ParseResults<ConsoleArgs>) (logEnabled: bool) (debugEnable
             match getRouteValue "projectHash", getRouteValue "targetName", getRouteValue "targetHash" with
             | Some projectHash, Some targetName, Some targetHash ->
                 let cacheKey = $"{projectHash}/{targetName}/{targetHash}"
-                let cache = Cache.Cache(Storages.Factory.create None, None) :> Cache.ICache
+                let cache = Cache.Cache(Storages.Factory.create (), None) :> Cache.ICache
                 match cache.TryGetSummary false cacheKey with
                 | Some summary ->
                     let json = Json.Serialize summary
@@ -674,7 +674,7 @@ let start (graphArgs: ParseResults<ConsoleArgs>) (logEnabled: bool) (debugEnable
             match getRouteValue "projectHash", getRouteValue "targetName", getRouteValue "targetHash" with
             | Some projectHash, Some targetName, Some targetHash ->
                 let cacheKey = $"{projectHash}/{targetName}/{targetHash}"
-                let cache = Cache.Cache(Storages.Factory.create None, None) :> Cache.ICache
+                let cache = Cache.Cache(Storages.Factory.create (), None) :> Cache.ICache
                 match cache.TryGetSummary false cacheKey with
                 | Some summary ->
                     let builder = StringBuilder()

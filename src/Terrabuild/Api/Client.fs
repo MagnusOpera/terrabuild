@@ -263,28 +263,6 @@ module internal Build =
         Http.get<Unit, CommitGraphOutput> headers $"/builds/graph?repository={repository}&commit={commit}&environment={environment}" ()
 
 
-module internal Artifact =
-    type LookupInput = { Entries: string list }
-    type LookupOutput = { Entries: Contracts.ArtifactLookup list }
-
-    let lookupArtifacts headers entries =
-        let response = Http.post<LookupInput, LookupOutput> headers "/artifacts/lookup" { Entries = entries }
-        response.Entries
-
-    [<RequireQualifiedAccess>]
-    type ArtifactLocationOutput =
-        { Uri: string
-          Provider: string option }
-
-    let normalizeProvider provider =
-        provider
-        |> Option.bind Option.ofObj
-
-    let getUploadLocation headers (path: string): ArtifactLocationOutput =
-        let path = Uri.EscapeDataString(path)
-        Http.get<Unit, ArtifactLocationOutput> headers $"/artifacts?path={path}&operation=put" ()
-
-
 type Client(workspaceId: string, accessToken: string, options: ConfigOptions.Options, repositoryId: string) =
 
     let headers =
@@ -351,12 +329,6 @@ type Client(workspaceId: string, accessToken: string, options: ConfigOptions.Opt
 
         member _.UseArtifact projectHash hash productionId =
             Build.useArtifact headers buildId.Value projectHash hash productionId
-
-        member _.LookupArtifacts entries = Artifact.lookupArtifacts headers entries
-
-        member _.GetUploadLocation path =
-            let resp = Artifact.getUploadLocation headers path
-            Uri(resp.Uri), Artifact.normalizeProvider resp.Provider
 
         member _.GetCommitGraph repository commit environment =
             let resp = Build.getCommitGraph headers repository commit environment
