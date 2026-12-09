@@ -120,7 +120,7 @@ Marks the nodes that the runner must visit.
 
 Adds batch execution nodes after actions and required flags are known.
 
-- Considers only required nodes with a `ClusterHash`.
+- Considers only required nodes with a `ClusterHash`, excluding cached failures (`Summary`), which are reported rather than re-executed.
 - Partitions cluster candidates by phase; different phases and phased/unphased nodes never share a batch.
 - Creates batches only in clusters that contain at least one `Exec` node.
 - Requires more than one member in a batch candidate.

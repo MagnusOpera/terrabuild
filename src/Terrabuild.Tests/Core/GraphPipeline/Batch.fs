@@ -328,6 +328,22 @@ let ``batch computation requires an executing member in each candidate``() =
     computeBatches graph |> List.length |> should equal 0
 
 [<Test>]
+let ``batch computation excludes cached failures``() =
+    let execA = buildNode "exec-A" (Some "cluster") RunAction.Exec Set.empty BatchMode.Single true
+    let execB = buildNode "exec-B" (Some "cluster") RunAction.Exec Set.empty BatchMode.Single true
+    let failed = buildNode "failed" (Some "cluster") RunAction.Summary Set.empty BatchMode.Single true
+
+    let graph =
+        { Graph.Nodes = [ execA; execB; failed ] |> List.map (fun node -> node.Id, node) |> Map.ofList
+          Graph.RootNodes = Set [ "exec-A"; "exec-B"; "failed" ]
+          Graph.Batches = Map.empty
+          Graph.Phases = Map.empty }
+
+    computeBatches graph
+    |> List.map (fun batch -> batch.Nodes |> List.map _.Id |> Set.ofList)
+    |> should equal [ Set [ "exec-A"; "exec-B" ] ]
+
+[<Test>]
 let ``batch computation never mixes phases or phased and unphased nodes`` () =
     let toolA = { buildNode "toolA" (Some "cluster") RunAction.Exec Set.empty BatchMode.Single true with Phase = Some "toolchains" }
     let toolB = { buildNode "toolB" (Some "cluster") RunAction.Exec Set.empty BatchMode.Single true with Phase = Some "toolchains" }

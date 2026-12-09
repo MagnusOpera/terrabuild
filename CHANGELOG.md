@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Stop batches from silently re-running targets whose cached result is a failure; use `--retry` to rebuild them.
 - Keep batch members restored from cache successful when the rest of the batch fails, so their dependents are no longer blocked.
 - Record the provenance and Insights reuse of cached external dependencies (such as pushed images) consumed by executing targets.
 - Include environment-sensitive input values in the cache key of targets that opt in with `environment_sensitive = true`; such targets rebuild once after upgrading.

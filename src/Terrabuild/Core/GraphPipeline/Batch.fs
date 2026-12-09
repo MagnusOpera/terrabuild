@@ -354,7 +354,10 @@ let computeBatches (graph: Graph) =
     graph.Nodes
     |> Seq.choose (fun (KeyValue(_, node)) ->
         match node with
-        | { ClusterHash = Some clusterHash; Required = true } when eligibleBuckets |> Set.contains (clusterHash, node.Phase, node.Target) ->
+        // Cached failures (Summary) are reported, never re-executed by a batch.
+        | { ClusterHash = Some clusterHash; Required = true }
+            when node.Action <> RunAction.Summary
+                 && eligibleBuckets |> Set.contains (clusterHash, node.Phase, node.Target) ->
             Some ((clusterHash, node.Phase, node.Target), node)
         | _ -> None)
     |> Seq.groupBy fst
