@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.211.3]
+
 - Publish the Terrabuild v0.211.2 documentation in Stable.
 - Fix cache restores deleting outputs declared outside the project directory (such as `../../apidefs/api.json`) and leaving stray copies beside the project; such targets rebuild once after upgrading.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.2...v0.211.3
 
 ## [0.211.2]
 
