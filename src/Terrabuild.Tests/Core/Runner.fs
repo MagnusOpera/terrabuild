@@ -1387,6 +1387,37 @@ let ``batch members preserve logical lineage and publish dependencies first`` ()
         api.AddCalls |> List.map (fun (_, _, _, hash, _, _, _, _, _) -> hash) |> should equal [upstream.ProjectHash; downstream.ProjectHash])
 
 [<Test>]
+let ``unscheduled external dependencies contribute their cached production to lineage`` () =
+    withTempWorkspace (fun workspace ->
+        let image =
+            { buildNode "image" workspace "dist" GraphDef.RunAction.Restore [] with
+                Artifacts = GraphDef.ArtifactMode.External
+                Required = false }
+        let deploy =
+            { buildNode "deploy" workspace "deploy" GraphDef.RunAction.Exec [ buildOperation "/usr/bin/true" "" None ] with
+                Dependencies = Set [ image.Id ] }
+        let graph = {
+            GraphDef.Graph.Nodes = Map [ image.Id, image; deploy.Id, deploy ]
+            GraphDef.Graph.RootNodes = Set [ deploy.Id ]
+            GraphDef.Graph.Batches = Map.empty
+            GraphDef.Graph.Phases = Map.empty }
+        let cachedProduction: Contracts.ProvenanceDeclaration = {
+            Version = 1; ProducerVersion = "test"; ProductionId = "image-production"; NodeId = image.Id
+            Transformations = []; Dependencies = [] }
+        let cache = FakeCache(workspace)
+        cache.SetSummary(GraphDef.buildCacheKey image, { successfulCachedSummary image with Provenance = Some cachedProduction })
+        let api = FakeApiClient()
+
+        let summary = Runner.run (baseOptions workspace) (cache :> Cache.ICache) (Some (api :> Contracts.IApiClient)) graph graph
+
+        summary.IsSuccess |> should equal true
+        summary.Nodes.ContainsKey image.Id |> should equal false
+        let produced = summary.Nodes[deploy.Id].Provenance.Value
+        produced.Dependencies |> List.map (fun dependency -> dependency.NodeId, dependency.ProductionId)
+        |> should equal [ image.Id, Some "image-production" ]
+        api.UseCalls |> should equal [ (image.ProjectHash, image.TargetHash) ])
+
+[<Test>]
 let ``resolution carries invoked declaration without changing operation cache input`` () =
     withTempWorkspace (fun workspace ->
         let scriptPath = Path.Combine(workspace, "extension.fss")

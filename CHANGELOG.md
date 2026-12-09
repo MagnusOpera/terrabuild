@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Record the provenance and Insights reuse of cached external dependencies (such as pushed images) consumed by executing targets.
 - Include environment-sensitive input values in the cache key of targets that opt in with `environment_sensitive = true`; such targets rebuild once after upgrading.
 - Make targets rebuilt after an unavailable cache restore respect the configured maximum concurrency.
 - Treat negative process exit codes (such as Windows crash statuses) as failures instead of caching them as successful.
