@@ -1004,6 +1004,35 @@ let ``unavailable Insights artifacts rebuild but other API failures propagate`` 
             api.AddCalls |> should be Empty)
 
 [<Test>]
+let ``summary reuse rejected by Insights does not carry the cached production`` () =
+    withTempWorkspace (fun workspace ->
+        let node = buildNode "summary-node" workspace "build" GraphDef.RunAction.Summary []
+        let graph =
+            { GraphDef.Graph.Nodes = Map [ node.Id, node ]
+              GraphDef.Graph.RootNodes = Set [ node.Id ]
+              GraphDef.Graph.Batches = Map.empty
+              GraphDef.Graph.Phases = Map.empty }
+        let cachedProduction: Contracts.ProvenanceDeclaration =
+            { Version = 1; ProducerVersion = "test"; ProductionId = "stale-production"; NodeId = node.Id
+              Transformations = []; Dependencies = [] }
+        let cache = FakeCache(workspace)
+        cache.SetSummary(GraphDef.buildCacheKey node,
+            { Cache.TargetSummary.Provenance = Some cachedProduction
+              Cache.TargetSummary.Project = workspace
+              Target = "build"
+              Operations = []
+              Outputs = Cache.OutputState.Stored
+              IsSuccessful = true
+              StartedAt = DateTime.UtcNow.AddMinutes(-1.0)
+              EndedAt = DateTime.UtcNow
+              Duration = TimeSpan.FromMinutes(1.0)
+              Cache = node.Artifacts })
+        let api = FakeApiClient(useArtifactError = Contracts.ArtifactUnavailableException("summary-node"))
+        let summary = Runner.run (baseOptions workspace) (cache :> Cache.ICache) (Some (api :> Contracts.IApiClient)) graph graph
+        api.UseCalls.Length |> should equal 1
+        summary.Nodes[node.Id].Provenance |> should equal None)
+
+[<Test>]
 let ``named target lock waits are reported separately from execution`` () =
     withTempWorkspace (fun workspace ->
         withEnvironmentVariable "HOME" workspace (fun () ->

@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Stop attributing a cached production to targets whose reuse Insights rejected.
+
 ## [0.211.4]
 
 - Remove unused completion timestamps from target action evaluation.

@@ -539,8 +539,9 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             let cachedProduction =
                 cache.TryGetSummaryOnly (GraphDef.isRemoteCacheable options node) (GraphDef.buildCacheKey node)
                 |> Option.bind (snd >> _.Provenance)
-            cachedProduction |> Option.iter (fun report -> productionDeclarations[node.Id] <- report)
             api |> Option.iter (fun api -> api.UseArtifact node.ProjectHash node.TargetHash (cachedProduction |> Option.map _.ProductionId))
+            // Only a reuse Insights accepted carries the cached production into dependents.
+            cachedProduction |> Option.iter (fun report -> productionDeclarations[node.Id] <- report)
             true
         with :? Contracts.ArtifactUnavailableException ->
             Log.Warning("{NodeId}: Insights no longer has a finalized cache artifact", node.Id)
