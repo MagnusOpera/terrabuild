@@ -615,7 +615,9 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 node.Id,
                 cacheEntryId)
             DiagnosticsTelemetry.recordTask node.Id "restore-missed"
-            execNode node
+            // Restores run on the background queue; execute on the normal queue so
+            // fallback builds honor MaxConcurrency and stop after a fatal error.
+            hub.Subscribe $"{node.Id} restore fallback" [] (fun () -> execNode node)
 
     and execNode (node: GraphDef.Node) =
         use _targetLocks = acquireTargetLocks node.Id [ node.Id ] node.Locks

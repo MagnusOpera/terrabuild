@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Make targets rebuilt after an unavailable cache restore respect the configured maximum concurrency.
 - Treat negative process exit codes (such as Windows crash statuses) as failures instead of caching them as successful.
 
 ## [0.211.3]
