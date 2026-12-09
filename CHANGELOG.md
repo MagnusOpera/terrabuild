@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.211.4]
+
 - Remove unused completion timestamps from target action evaluation.
 - Capture logs for the dependencies of `terrabuild serve` targets instead of running them attached to the console.
 - Stop batches from silently re-running targets whose cached result is a failure; use `--retry` to rebuild them.
@@ -12,6 +14,8 @@ All notable changes to Terrabuild are documented in this file.
 - Include environment-sensitive input values in the cache key of targets that opt in with `environment_sensitive = true`; such targets rebuild once after upgrading.
 - Make targets rebuilt after an unavailable cache restore respect the configured maximum concurrency.
 - Treat negative process exit codes (such as Windows crash statuses) as failures instead of caching them as successful.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.3...v0.211.4
 
 ## [0.211.3]
 
