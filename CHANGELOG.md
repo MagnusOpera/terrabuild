@@ -4,9 +4,13 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.211.5]
+
 - Stop attributing a cached production to targets whose reuse Insights rejected.
 - Remove the retired unencrypted Insights cache client and its Azure Blob and R2 storage backends.
 - Document the encrypted Insights cache lookup and publication flow in the graph pipeline architecture notes.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.4...v0.211.5
 
 ## [0.211.4]
 
