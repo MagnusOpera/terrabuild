@@ -706,6 +706,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
 
         // Prepare every cache hit before the native command can inspect outputs.
         // The batch already owns the union of its members' target locks.
+        // Restored members keep their cached result whatever the batch outcome.
         let restoredMembers =
             members
             |> Seq.choose (fun nodeId ->
@@ -713,20 +714,20 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 match node.Action with
                 | GraphDef.RunAction.Restore ->
                     match restoreOutputs node with
-                    | Some summary when summary.IsSuccessful && tryUseArtifact node -> Some nodeId
+                    | Some summary when summary.IsSuccessful && tryUseArtifact node -> Some (nodeId, summary.EndedAt)
                     | _ ->
                         Log.Warning("{NodeId}: cached artifact is unavailable; executing the member in the batch instead", node.Id)
                         DiagnosticsTelemetry.recordTask node.Id "restore-missed"
                         None
                 | _ -> None)
-            |> Set.ofSeq
+            |> Map.ofSeq
 
         let cacheEntries =
             members
             |> Seq.map (fun nodeId ->
                 let node = graph.Nodes[nodeId]
                 let cacheEntry =
-                    if restoredMembers.Contains nodeId then None
+                    if restoredMembers.ContainsKey nodeId then None
                     else
                         let useRemote = GraphDef.isRemoteCacheable options node
                         let cacheEntryId = GraphDef.buildCacheKey node
@@ -745,7 +746,10 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 cacheEntries
                 |> Map.iter (fun _ entry -> entry |> Option.iter (fun entry -> entry.Dispose()))
                 cacheEntries
-                |> Map.iter (fun nodeId _ -> nodeResults[nodeId] <- (TaskRequest.Exec, TaskStatus.Failure (DateTime.UtcNow, $"{exn}")))
+                |> Map.iter (fun nodeId entry ->
+                    match entry with
+                    | Some _ -> nodeResults[nodeId] <- (TaskRequest.Exec, TaskStatus.Failure (DateTime.UtcNow, $"{exn}"))
+                    | None -> nodeResults[nodeId] <- (TaskRequest.Restore, TaskStatus.Success restoredMembers[nodeId]))
                 DiagnosticsTelemetry.recordTask batchNode.Id "batch-failed"
                 Log.Error(exn, "{NodeId}: Execution failed with exception", batchNode.Id)
                 reraise()
@@ -838,20 +842,24 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 let node = graph.Nodes[nodeId]
                 buildProgress.TaskUploading node.Id
                 try
-                    match preparedEntry with
-                    | None ->
-                        nodeResults[nodeId] <- (TaskRequest.Restore, status)
-                    | Some (cacheEntry, summary) ->
-                        use _cacheEntry = cacheEntry
-                        nodeResults[nodeId] <- (TaskRequest.Exec, status)
+                    let restored, memberStatus =
+                        match preparedEntry with
+                        | None ->
+                            let memberStatus = TaskStatus.Success restoredMembers[nodeId]
+                            nodeResults[nodeId] <- (TaskRequest.Restore, memberStatus)
+                            true, memberStatus
+                        | Some (cacheEntry, summary) ->
+                            use _cacheEntry = cacheEntry
+                            nodeResults[nodeId] <- (TaskRequest.Exec, status)
 
-                        let files = cacheEntry.Complete summary
-                        api |> Option.iter (fun api -> api.AddArtifact node.ProjectDir node.ProjectName node.Target node.ProjectHash node.TargetHash files successful startedAt endedAt summary.Provenance)
+                            let files = cacheEntry.Complete summary
+                            api |> Option.iter (fun api -> api.AddArtifact node.ProjectDir node.ProjectName node.Target node.ProjectHash node.TargetHash files successful startedAt endedAt summary.Provenance)
+                            false, status
 
-                    match status with
+                    match memberStatus with
                     | TaskStatus.Success completionDate ->
                         Log.Debug("{NodeId} is successful", nodeId)
-                        buildProgress.TaskCompleted nodeId false true
+                        buildProgress.TaskCompleted nodeId restored true
                         hub.GetSignal<DateTime>(nodeId).Set completionDate
                     | _ ->
                         Log.Debug("{NodeId} has failed", nodeId)

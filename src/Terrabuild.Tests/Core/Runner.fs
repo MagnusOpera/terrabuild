@@ -714,7 +714,8 @@ let ``run keeps restored batch members as artifact reuses`` command expectedSucc
         | request -> Assert.Fail($"Expected restore request for restored member, got {request}")
 
         summary.Nodes[execMember.Id].Status.IsSuccess |> should equal expectedSuccess
-        summary.Nodes[restoreMember.Id].Status.IsSuccess |> should equal expectedSuccess
+        // A restored member keeps its cached success even when the batch fails.
+        summary.Nodes[restoreMember.Id].Status.IsSuccess |> should equal true
         summary.Nodes |> Map.containsKey batchNode.Id |> should equal false
 
         let restoreReport = report.Nodes |> List.find (fun node -> node.Id = restoreMember.Id)
@@ -722,6 +723,32 @@ let ``run keeps restored batch members as artifact reuses`` command expectedSucc
         restoreReport.OutcomeReason |> shouldEqual (Some "batch-cache-reuse")
         restoreReport.BatchId |> shouldEqual (Some batchNode.Id)
         report.Batches |> List.map _.Id |> should contain batchNode.Id)
+
+[<Test>]
+let ``dependents of restored batch members run when the batch fails`` () =
+    withTempWorkspace (fun workspace ->
+        let execMember = buildNode "member-exec" workspace "build" GraphDef.RunAction.Exec []
+        let restoreMember = buildNode "member-restore" workspace "build" GraphDef.RunAction.Restore []
+        let batchNode = buildNode "batch-build" workspace "build" GraphDef.RunAction.Exec [ buildOperation "/usr/bin/false" "" None ]
+        let consumer =
+            { buildNode "consumer" workspace "test" GraphDef.RunAction.Exec [ buildOperation "/usr/bin/true" "" None ] with
+                ClusterHash = None
+                Dependencies = Set [ restoreMember.Id ] }
+        let graph =
+            { GraphDef.Graph.Nodes = Map [ execMember.Id, execMember; restoreMember.Id, restoreMember; batchNode.Id, batchNode; consumer.Id, consumer ]
+              GraphDef.Graph.RootNodes = Set [ execMember.Id; consumer.Id ]
+              GraphDef.Graph.Batches = Map [ batchNode.Id, Set [ execMember.Id; restoreMember.Id ] ]
+              GraphDef.Graph.Phases = Map.empty }
+        let cache = FakeCache(workspace)
+        cache.SetSummary(GraphDef.buildCacheKey restoreMember, successfulCachedSummary restoreMember)
+
+        let summary = Runner.run (baseOptions workspace) (cache :> Cache.ICache) None graph graph
+
+        summary.IsSuccess |> should equal false
+        summary.Nodes[execMember.Id].Status.IsSuccess |> should equal false
+        summary.Nodes[restoreMember.Id].Status.IsSuccess |> should equal true
+        summary.Nodes[consumer.Id].Request |> should equal Runner.TaskRequest.Exec
+        summary.Nodes[consumer.Id].Status.IsSuccess |> should equal true)
 
 [<Test>]
 let ``batch republishes a reused member rejected by Insights`` () =
