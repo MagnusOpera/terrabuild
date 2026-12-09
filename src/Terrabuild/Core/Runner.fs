@@ -249,6 +249,11 @@ and internal buildCommandsForRuntime (runtime: HostRuntime) (node: GraphDef.Node
         | _ ->
             buildHostCommand operation projectDirectory)
 
+/// Exit codes within [0, errorLevel] are successful. Negative codes are failures:
+/// Windows reports crash statuses such as 0xC0000005 as negative 32-bit values.
+let internal isSuccessfulExitCode errorLevel exitCode =
+    exitCode >= 0 && exitCode <= errorLevel
+
 let execCommands (node: GraphDef.Node) (cacheEntry: Cache.IEntry) (options: ConfigOptions.Options) projectDirectory homeDir tmpDir =
     let stepLogs = List<Cache.OperationSummary>()
     let mutable lastStatusCode = 0
@@ -292,7 +297,7 @@ let execCommands (node: GraphDef.Node) (cacheEntry: Cache.IEntry) (options: Conf
             stepLogs.Add stepLog
 
             lastStatusCode <- exitCode
-            cmdLastSuccess <- exitCode <= errorLevel
+            cmdLastSuccess <- isSuccessfulExitCode errorLevel exitCode
             Log.Debug("{NodeId}: execution completed with exit code '{Code}' ({Status})", node.Id, exitCode, lastStatusCode)
         with exn ->
             let exitCode = 5

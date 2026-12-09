@@ -1448,6 +1448,16 @@ let ``successful and tolerated commands do not consume retries`` code =
         exitCode |> should equal code
         attempts.Length |> should equal 1)
 
+[<TestCase(0, 0, true)>]
+[<TestCase(1, 0, false)>]
+[<TestCase(2, 2, true)>]
+[<TestCase(3, 2, false)>]
+[<TestCase(-1, 0, false)>]
+[<TestCase(-1073741819, 0, false)>]
+[<TestCase(-1073741819, 7, false)>]
+let ``negative exit codes are failures regardless of tolerated error level`` exitCode errorLevel expected =
+    Runner.isSuccessfulExitCode errorLevel exitCode |> should equal expected
+
 [<Test>]
 let ``execution retries process startup failures`` () =
     withTempWorkspace (fun workspace ->
