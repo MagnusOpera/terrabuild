@@ -4,7 +4,11 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.212.2]
+
 - Speed up extension script parsing and execution with FScript 0.97.0.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.212.1...v0.212.2
 
 ## [0.212.1]
 
