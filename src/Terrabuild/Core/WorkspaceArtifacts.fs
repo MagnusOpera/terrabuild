@@ -76,7 +76,7 @@ let private getUri (location: Location) =
     uri
 
 let private transferClient =
-    new HttpClient(new HttpClientHandler(AllowAutoRedirect = false, UseCookies = false), Timeout = TimeSpan.FromMinutes(10.0))
+    new HttpClient(new HttpClientHandler(AllowAutoRedirect = false, UseCookies = false, MaxConnectionsPerServer = 8), Timeout = TimeSpan.FromMinutes(10.0))
 
 let private put location filename =
     use input = File.OpenRead(filename)
@@ -127,6 +127,8 @@ type private Pending = { Root: WorkspaceVault.Root; Files: ConcurrentDictionary<
 type private Storage(origin: Uri, workspace, repository: Repository, token, keyId, identityKind, identityId, keys, initialState: WorkspaceVault.KeyState) =
     let route = WorkspaceVault.path workspace ("/repositories/" + repository.RepositoryId)
     let accepted = ConcurrentDictionary<string, Manifest * Accepted>()
+    // Only missing rows from a successful batch response are authoritative.
+    let misses = ConcurrentDictionary<string, byte>()
     let pending = ConcurrentDictionary<string * string, Pending>()
     let mutable state = initialState
     let mutable buildId: (unit -> string) option = None
@@ -150,6 +152,9 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
 
     let fetch entries =
         let response: Lookup = request HttpMethod.Post "/lookup" (Some (Json.Serialize {| Entries = entries |}))
+        let returned = response.Entries |> Seq.map _.Entry |> Set.ofSeq
+        for entry in entries do
+            if not (returned.Contains entry) then misses[entry] <- 0uy
         for row in response.Entries do
             if List.contains row.Entry entries && row.AcceptedAt > DateTimeOffset.MinValue &&
                VaultCrypto.hash row.Manifest = row.Digest && VaultCrypto.verify row.SigningKey row.Signature row.Manifest then
@@ -167,6 +172,7 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
             | _ -> None
         match current () with
         | Some value -> Some value
+        | None when misses.ContainsKey entry -> None
         | None ->
             fetch [ entry ]
             current ()
@@ -192,6 +198,9 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
 
     interface Contracts.IBatchStorage with
         member _.PrepareReads entries =
+            for entry in entries do
+                misses.TryRemove(entry) |> ignore
+                accepted.TryRemove(entry) |> ignore
             try fetch entries
             with :? TerrabuildException -> ()
 
@@ -249,13 +258,18 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
                 let receipt =
                     if prepared.Accepted then prepared
                     else
-                        for location in defaultArg prepared.Locations [] do
-                            let filename, _ = transaction.Files[location.Kind]
-                            put location filename
+                        // These signed objects are independent. Join all PUTs before
+                        // finalizing the generation or deleting its staging files.
+                        let transfers = System.Threading.Tasks.ParallelOptions(MaxDegreeOfParallelism = 3)
+                        System.Threading.Tasks.Parallel.ForEach(
+                            defaultArg prepared.Locations [], transfers, fun location ->
+                                let filename, _ = transaction.Files[location.Kind]
+                                put location filename) |> ignore
                         request HttpMethod.Post "/publications/finalize" body
                 if not receipt.Accepted || receipt.Digest <> Some (VaultCrypto.hash serialized) then
                     raiseInvalidArg "Insights did not accept the artifact publication."
                 accepted.TryRemove(entry) |> ignore
+                misses.TryRemove(entry) |> ignore
             finally abort entry generation
 
 let connect (origin: Uri) workspace (repositoryName: string) ciAuth humanSession =

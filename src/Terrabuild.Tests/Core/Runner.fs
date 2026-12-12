@@ -251,7 +251,7 @@ type private FakeEntry(root: string, id: string, completed: ResizeArray<string>,
         Directory.CreateDirectory(outputsDir) |> ignore
 
     interface Cache.IEntry with
-        member _.Dispose() = disposed.Add(id)
+        member _.Dispose() = lock disposed (fun () -> disposed.Add(id))
         member _.NextLogFile() =
             logIndex <- logIndex + 1
             Path.Combine(logsDir, $"step{logIndex}.log")
@@ -267,7 +267,7 @@ type private FakeEntry(root: string, id: string, completed: ResizeArray<string>,
 
         member _.Complete(summary) =
             onComplete |> Option.iter (fun callback -> callback summary)
-            completed.Add(id)
+            lock completed (fun () -> completed.Add(id))
             [ $"artifact-{id}" ]
 
 let private successfulCachedSummary (node: GraphDef.Node) : Cache.TargetSummary =
@@ -282,12 +282,13 @@ let private successfulCachedSummary (node: GraphDef.Node) : Cache.TargetSummary 
       Duration = TimeSpan.FromSeconds(1.0)
       Cache = node.Artifacts }
 
-type private FakeCache(root: string, ?onStoreOutputs: unit -> unit, ?onRestore: unit -> unit) =
+type private FakeCache(root: string, ?onStoreOutputs: unit -> unit, ?onRestore: unit -> unit,
+                       ?onComplete: string -> unit, ?onPrefetch: string -> unit) =
     let completed = ResizeArray<string>()
     let disposed = ResizeArray<string>()
     let entries = Dictionary<string, FakeEntry>()
     let opened = ResizeArray<string>()
-    let summaries = Dictionary<string, Cache.TargetSummary>()
+    let summaries = System.Collections.Concurrent.ConcurrentDictionary<string, Cache.TargetSummary>()
     let restoreOutputs = Dictionary<string, string>()
     let onStoreOutputs = defaultArg onStoreOutputs ignore
     let onRestore = defaultArg onRestore ignore
@@ -297,6 +298,9 @@ type private FakeCache(root: string, ?onStoreOutputs: unit -> unit, ?onRestore: 
     member _.Opened = opened |> Seq.toList
     member _.SetSummary(id, summary) = summaries[id] <- summary
     member _.SetRestoreOutputs(id, directory) = restoreOutputs[id] <- directory
+
+    interface Cache.IOutputPrefetch with
+        member _.PrefetchOutputs id = onPrefetch |> Option.iter (fun callback -> callback id)
 
     interface Cache.ICache with
         member _.TryGetSummaryOnly _useRemote id =
@@ -332,7 +336,9 @@ type private FakeCache(root: string, ?onStoreOutputs: unit -> unit, ?onRestore: 
             match entries.TryGetValue(id) with
             | true, entry -> entry :> Cache.IEntry
             | _ ->
-                let entry = new FakeEntry(root, id, completed, disposed, onStoreOutputs, onComplete = fun summary -> summaries[id] <- summary)
+                let entry = new FakeEntry(root, id, completed, disposed, onStoreOutputs, onComplete = fun summary ->
+                    onComplete |> Option.iter (fun callback -> callback id)
+                    summaries[id] <- summary)
                 entries[id] <- entry
                 entry :> Cache.IEntry
 
@@ -1653,3 +1659,57 @@ let ``Insights receives retry timing even when diagnostics are disabled`` () =
             Assert.That(attempt.DurationMs, Is.GreaterThanOrEqualTo(0.0))
             Assert.That(attempt.EndedAt, Is.GreaterThanOrEqualTo(attempt.StartedAt))
         DiagnosticsTelemetry.snapshot().ExecutionAttempts |> should be Empty)
+
+[<TestCase(false)>]
+[<TestCase(true)>]
+let ``downstream work overlaps publication but Insights receives parents first`` batched =
+    withTempWorkspace (fun workspace ->
+        let parent = buildNode "parent" workspace "compile" GraphDef.RunAction.Exec [buildOperation "/usr/bin/true" "" None]
+        let child =
+            { buildNode "child" workspace "test" GraphDef.RunAction.Exec [buildOperation "/usr/bin/true" "" None] with
+                Dependencies = Set.singleton parent.Id }
+        let batch = { parent with Id = "batch"; ProjectHash = "batch-project"; TargetHash = "batch-hash" }
+        let graph =
+            { GraphDef.Graph.Nodes = [parent; child; if batched then batch] |> Seq.map (fun n -> n.Id,n) |> Map.ofSeq
+              GraphDef.Graph.RootNodes = Set.singleton child.Id
+              GraphDef.Graph.Batches = if batched then Map [batch.Id, Set.singleton parent.Id] else Map.empty
+              GraphDef.Graph.Phases = Map.empty }
+        use childStaged = new System.Threading.ManualResetEventSlim()
+        let onComplete id =
+            if id = GraphDef.buildCacheKey parent then
+                if not (childStaged.Wait(5000)) then failwith "child blocked by publication"
+            else childStaged.Set()
+        let cache = FakeCache(workspace, onComplete = onComplete)
+        let api = FakeApiClient()
+        let options = { baseOptions workspace with MaxConcurrency = 1 }
+        let result = Runner.run options cache (Some api) graph graph
+        result.IsSuccess |> should equal true
+        api.AddCalls |> List.map (fun (_,_,_,hash,_,_,_,_,_) -> hash)
+        |> should equal [parent.ProjectHash; child.ProjectHash]
+        api.Completions |> should equal [true])
+
+[<Test>]
+let ``only required managed outputs prefetch and a failed prefetch retries at restore`` () =
+    withTempWorkspace (fun workspace ->
+        let hit =
+            { buildNode "hit" workspace "build" GraphDef.RunAction.Restore [] with
+                Artifacts = GraphDef.ArtifactMode.Managed
+                Outputs = Set.singleton "dist/**" }
+        let unused = { hit with Id = "unused"; Target = "unused"; Required = false }
+        let external = { hit with Id = "image"; Target = "image"; Artifacts = GraphDef.ArtifactMode.External }
+        let consumer =
+            { buildNode "consumer" workspace "deploy" GraphDef.RunAction.Exec [buildOperation "/usr/bin/true" "" None] with
+                Dependencies = Set [hit.Id; unused.Id; external.Id] }
+        let graph =
+            { GraphDef.Graph.Nodes = [hit; unused; external; consumer] |> Seq.map (fun n -> n.Id,n) |> Map.ofSeq
+              GraphDef.Graph.RootNodes = Set.singleton consumer.Id
+              GraphDef.Graph.Batches = Map.empty
+              GraphDef.Graph.Phases = Map.empty }
+        let fetched = System.Collections.Concurrent.ConcurrentQueue<string>()
+        let cache = FakeCache(workspace, onPrefetch = fun key -> fetched.Enqueue(key); failwith "temporary failure")
+        for node in [hit; unused; external] do
+            cache.SetSummary(GraphDef.buildCacheKey node, successfulCachedSummary node)
+        let result = Runner.run { baseOptions workspace with LocalOnly = false } cache None graph graph
+        result.IsSuccess |> should equal true
+        fetched |> Seq.toList |> should equal [GraphDef.buildCacheKey hit]
+        result.Nodes[hit.Id].Request |> should equal Runner.TaskRequest.Restore)

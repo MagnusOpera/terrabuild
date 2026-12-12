@@ -978,3 +978,32 @@ let ``read-only remote cache saves a cache miss locally without uploading`` () =
             entry.Complete(summary None) |> shouldEqual []
             storage.Uploads |> shouldEqual []
             cache.TryGetSummary false id |> Option.map _.Target |> shouldEqual (Some "build")))
+
+[<Test>]
+let ``prefetch makes encrypted outputs available offline without touching the workspace`` () =
+    withTempDir (fun root ->
+        withHomeDir root (fun () ->
+            let storage = FakeStorage()
+            let key = Some (Array.init 32 byte)
+            let id = "project/build/prefetch"
+            let project = Path.Combine(root, "project")
+            Directory.CreateDirectory(project) |> ignore
+            let output = Path.Combine(project, "artifact.txt")
+            File.WriteAllText(output, "cached")
+            let producer = Cache.Cache(storage, key) :> Cache.ICache
+            use entry = producer.GetEntry true id
+            entry.StoreOutputs project [output] |> ignore
+            entry.Complete(summary (Some "outputs")) |> ignore
+            IO.deleteAny (Path.Combine(root, ".terrabuild", "cache"))
+            File.WriteAllText(output, "workspace")
+            let cache = Cache.Cache(storage, key)
+            let reader = cache :> Cache.ICache
+            reader.TryGetSummaryOnly true id |> Option.isSome |> should equal true
+            let prefetch = cache :> Cache.IOutputPrefetch
+            prefetch.PrefetchOutputs id
+            let downloads = storage.Downloads
+            prefetch.PrefetchOutputs id
+            File.ReadAllText(output) |> should equal "workspace"
+            reader.Restore false id (Set.singleton "artifact.txt") project |> Option.isSome |> should equal true
+            File.ReadAllText(output) |> should equal "cached"
+            storage.Downloads |> should equal downloads))

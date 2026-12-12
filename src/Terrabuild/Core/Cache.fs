@@ -108,6 +108,10 @@ type IEntry =
 type ICacheLookup =
     abstract PrepareReads: entries:string list -> unit
 
+/// Warm the private cache only. Never materialize files in the workspace here.
+type IOutputPrefetch =
+    abstract PrefetchOutputs: id:string -> unit
+
 type ICache =
     abstract TryGetSummaryOnly: useRemote:bool -> id:string -> (Origin * TargetSummary) option
     abstract CanRestore: useRemote:bool -> id:string -> summary:TargetSummary -> bool
@@ -1022,6 +1026,18 @@ type Cache(storage: Contracts.IStorage, masterKey: byte[] option, ?allowRemoteWr
                     | RemoteManifestResult.Invalid -> false
             else false
 
+
+    interface IOutputPrefetch with
+        member _.PrefetchOutputs id =
+            let entryDir = entryDirectory id
+            withEntryLock entryDir (fun () ->
+                recoverReplacedDirectory entryDir
+                match tryLoadCompleteEntry entryDir with
+                | Some (_, summary) when summary.IsSuccessful && summary.Outputs = OutputState.Stored
+                                         && not (Directory.Exists(FS.combinePath entryDir "outputs")) ->
+                    // Same validation and atomic replacement as an on-demand restore.
+                    downloadEntry id true entryDir |> ignore
+                | _ -> ())
 
     interface ICacheLookup with
         member _.PrepareReads entries =

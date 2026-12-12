@@ -740,6 +740,12 @@ let private criticalChain (graph: GraphDef.Graph option) (executions: ExecutionR
             |> Map.ofSeq
         let execId nodeId = memberToBatch |> Map.tryFind nodeId |> Option.defaultValue nodeId
         let lastOffset (execution: ExecutionReport) = execution.Events |> List.last |> fun event -> event.OffsetMs
+        // Consumers wait for staged files, not the end of remote publication.
+        let releaseOffset (execution: ExecutionReport) =
+            execution.Events
+            |> List.tryFind (fun event -> event.Event = "execution-ended" || event.Event = "finalization-started")
+            |> Option.map _.OffsetMs
+            |> Option.defaultWith (fun () -> lastOffset execution)
         let readyOffset (execution: ExecutionReport) =
             execution.Events
             |> List.tryFind (fun event -> event.Event = "ready")
@@ -767,7 +773,7 @@ let private criticalChain (graph: GraphDef.Graph option) (executions: ExecutionR
             |> Seq.filter ((<>) taskId)
             |> Seq.distinct
             |> Seq.choose (fun dependencyId -> byId |> Map.tryFind dependencyId)
-            |> Seq.filter (fun dependency -> lastOffset dependency <= readyOffset byId[taskId])
+            |> Seq.filter (fun dependency -> releaseOffset dependency <= readyOffset byId[taskId])
             |> List.ofSeq
         match executions |> List.filter (fun execution -> execution.Events <> []) |> List.sortByDescending (fun execution -> lastOffset execution, execution.Id) with
         | [] -> []
@@ -777,7 +783,7 @@ let private criticalChain (graph: GraphDef.Graph option) (executions: ExecutionR
                 else
                     let previous =
                         dependencies execution.Id
-                        |> List.sortByDescending (fun dependency -> lastOffset dependency, dependency.Id)
+                        |> List.sortByDescending (fun dependency -> releaseOffset dependency, dependency.Id)
                         |> List.tryHead
                     match previous with
                     | Some previous -> walk (visited |> Set.add execution.Id) previous @ [ execution.Id ]

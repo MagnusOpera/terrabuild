@@ -20,10 +20,27 @@ and ISignal<'T> =
     inherit ISignal
     abstract Value: 'T with get, set
 
+// Subscription counters only enqueue work. Update them directly outside the signal
+// lock so a background handler never waits for a free command worker.
+type private INotification =
+    abstract OnRaised: SignalCompleted -> unit
+
 type private Signal<'T>(name, eventQueue: IEventQueue, kind: Priority) as this =
     let subscribers = Queue<SignalCompleted>()
     let mutable raised = None
     let signalLock = Lock()
+
+    interface INotification with
+        member _.OnRaised(onCompleted) =
+            if not eventQueue.HasError then
+                let ready =
+                    lock signalLock (fun () ->
+                        match raised with
+                        | Some _ -> true
+                        | None ->
+                            subscribers.Enqueue(onCompleted)
+                            false)
+                if ready then onCompleted()
 
     interface ISignal with
         member _.Name = name
@@ -32,17 +49,7 @@ type private Signal<'T>(name, eventQueue: IEventQueue, kind: Priority) as this =
             | Some _ -> true
             | _ -> false
         member _.Subscribe(onCompleted: SignalCompleted) =
-            if eventQueue.HasError then
-                ()
-            else
-                let enqueue =
-                    lock signalLock (fun () ->
-                        match raised with
-                        | Some _ -> true
-                        | _ ->
-                            subscribers.Enqueue(onCompleted)
-                            false)
-                if enqueue then eventQueue.Enqueue kind onCompleted
+            (this :> INotification).OnRaised(fun () -> eventQueue.Enqueue kind onCompleted)
         member _.Get<'Q>() =
             match box this with
             | :? ISignal<'Q> as signal -> signal.Value
@@ -72,7 +79,7 @@ type private Signal<'T>(name, eventQueue: IEventQueue, kind: Priority) as this =
                                 notifications.Add(subscribers.Dequeue())
                             notifications)
                 for subscriber in notifications do
-                    eventQueue.Enqueue kind subscriber
+                    subscriber()
 
 
 type private Subscription(label:string, eventQueue: IEventQueue, kind: Priority, signals: ISignal list, handler: SignalCompleted) as this =
@@ -81,7 +88,11 @@ type private Subscription(label:string, eventQueue: IEventQueue, kind: Priority,
     let subscriptionLock = Lock()
     do
         if count = 0 then this.Complete()
-        else signals |> Seq.iter (fun signal -> signal.Subscribe(this.Callback))
+        else
+            for signal in signals do
+                match signal with
+                | :? INotification as notification -> notification.OnRaised(this.Callback)
+                | _ -> signal.Subscribe(this.Callback)
     member _.Label = label
     member _.IsCompleted = Volatile.Read(&completed)
     member _.AwaitedSignals = signals
@@ -116,8 +127,8 @@ type IHub =
 
 
 
-type Hub(maxConcurrency) =
-    let eventQueue = new EventQueue(maxConcurrency) :> IEventQueue
+type Hub(maxConcurrency, ?backgroundConcurrency) =
+    let eventQueue = new EventQueue(maxConcurrency, ?backgroundConcurrency = backgroundConcurrency) :> IEventQueue
     let signals = ConcurrentDictionary<string, ISignal>()
     let subscriptions = ConcurrentDictionary<int64, Subscription>()
     let mutable nextSubscriptionId = 0L

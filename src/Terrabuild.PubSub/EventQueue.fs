@@ -25,13 +25,17 @@ type private WorkItem =
     new (kind: Priority, run: unit -> unit) =
         { Kind = kind; Run = run }
 
-type EventQueue(maxConcurrency: int) =
+type EventQueue(maxConcurrency: int, ?backgroundConcurrency: int) =
     do
         if maxConcurrency <= 0 then
             invalidArg (nameof maxConcurrency) "maxConcurrency must be > 0"
 
     let maxConcurrency = maxConcurrency
-    let backgroundMaxConcurrency = int (min (int64 Int32.MaxValue) (4L * int64 maxConcurrency))
+    let backgroundMaxConcurrency =
+        match backgroundConcurrency with
+        | Some n when n <= 0 -> invalidArg (nameof backgroundConcurrency) "backgroundConcurrency must be > 0"
+        | Some n -> n
+        | None -> int (min (int64 Int32.MaxValue) (4L * int64 maxConcurrency))
 
     let options =
         UnboundedChannelOptions(

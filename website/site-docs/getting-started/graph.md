@@ -39,6 +39,22 @@ Dependency references are permissive by project:
 
 Circular target dependency chains are rejected during graph construction and reported with the cycle path.
 
+## How builds overlap with cache transfers
+
+Suppose `test` needs a freshly compiled library and a cached set of fixtures. The runner can download the fixtures while the compiler works. When compilation succeeds, Terrabuild copies the library outputs into private cache storage. Once the fixtures are restored, tests can use both inputs while Terrabuild uploads the library.
+
+```text
+Commands     [ Compile library      ][ Run tests       ]
+Downloads    [ Fetch fixtures ][Restore]
+Uploads                              [ Publish library    ]
+```
+
+The example shows which steps can overlap. Their durations depend on your project. A restore still waits for its own prerequisites and locks before writing to the workspace. A failed command blocks its consumers. When a batch builds several targets together, Terrabuild captures all member outputs before releasing any newly built result.
+
+`--parallel` limits concurrent commands. Background transfers have their own workers, so even `--parallel 1` allows a download or upload to overlap a command. Terrabuild waits for outstanding work before returning. With Insights connected, a reporting failure can fail the run after a downstream command has started. Commands that publish to an external system should finish that publication before returning success.
+
+See [cache prefetch and restore](./caching.md#prefetch-and-restore) for what Terrabuild downloads.
+
 ## Hash dependencies
 
 Use `target.build.hash` for a local target or `target.^build.hash` for upstream projects. Terrabuild includes the full target fingerprint, including transitive inputs, in the consumer’s cache key. This reference alone never requests a build, restores its artifacts or waits for it.

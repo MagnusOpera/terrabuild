@@ -32,6 +32,14 @@ is not a reliable restoration test. The [first workflow tutorial](./quick-start.
 uses an always-running consumer to demonstrate restoration. Use `--force` when
 you deliberately want the selected work to execute again.
 
+## Prefetch and restore
+
+Terrabuild first looks up cache summaries to decide which commands need to run. After grouping compatible tasks into batches, it can fetch required managed outputs before their consumers are ready. Each cache key gets one prefetch per run, even if several targets need it. An unused cache hit, an externally managed image, or a [hash dependency](./graph.md#hash-dependencies) alone never requests an output download.
+
+Prefetch verifies the remote entry and saves it in the local cache. It leaves project files alone. When the restore becomes eligible, Terrabuild applies the cached files under the target locks. If prefetch fails, the normal restore path tries again and can rebuild missing outputs. Empty snapshots still clear stale outputs at restore time.
+
+Use `--debug` to see the timing in `terrabuild-debug.json`. For an individually scheduled restore, compare `prefetch-started` and `prefetch-ended` with `restore-started` and `restore-ended`. The latter pair measures the actual restore, which may include a demand download after a miss. Uploads and commands can overlap, so adding their durations can overstate elapsed time.
+
 ## What a cache key covers
 
 The same declared inputs produce the same key. A branch name or commit does not affect the key unless the target consumes a corresponding [predefined variable](/docs/expression/predefined-variables/) and opts in with `environment_sensitive = true`.

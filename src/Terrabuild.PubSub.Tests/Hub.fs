@@ -373,3 +373,14 @@ let ``large concurrency limits do not overflow or allocate idle workers`` () =
     hub.SubscribeBackground "one background job" [] completed.Set
     completed.Wait(5000) |> should equal true
     hub.WaitCompletion() |> should equal Status.Ok
+
+[<Test>]
+let background_dependency_does_not_wait_for_busy_normal_worker () =
+    use hub = Hub.Create(1)
+    use restored = new ManualResetEventSlim(false)
+    let signal = hub.GetSignal<int> "ready"
+    hub.SubscribeBackground "restore" [signal] (fun () -> restored.Set())
+    hub.Subscribe "build" [] (fun () ->
+        signal.Set(1)
+        if not (restored.Wait(5000)) then failwith "background dependency starved")
+    hub.WaitCompletion() |> should equal Status.Ok

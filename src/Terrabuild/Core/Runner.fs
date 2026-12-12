@@ -412,7 +412,60 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         |> List.exists (function
             | Contracts.GitHubActions -> true
             | _ -> false)
+    // member node id -> batch id
+    let memberToBatch =
+        graph.Batches
+        |> Seq.collect (fun (KeyValue(batchId, members)) ->
+            members |> Seq.map (fun nodeId -> nodeId, batchId))
+        |> Map.ofSeq
+
+    let execId (nodeId: string) =
+        memberToBatch |> Map.tryFind nodeId |> Option.defaultValue nodeId
+
+    // Compute the exact execution closure once. Hash-only references and
+    // unrequired cache hits must never generate payload traffic.
+    let scheduledExec = HashSet<string>()
+    let schedule = ResizeArray<GraphDef.Node * string list>()
+    let rec visit nodeId =
+        let id = execId nodeId
+        if scheduledExec.Add id then
+            let node = graph.Nodes[id]
+            let dependencies =
+                node.Dependencies |> Seq.filter (fun dep -> graph.Nodes[dep].Required) |> List.ofSeq
+            dependencies |> List.iter visit
+            schedule.Add(node, dependencies)
+    graph.RootNodes |> Set.iter visit
+
+    use hub = new Hub(options.MaxConcurrency, backgroundConcurrency = 8) :> IHub
+    let downloads = Dictionary<string, ISignal>()
+    let prefetch (node: GraphDef.Node) =
+        match cache with
+        | :? Cache.IOutputPrefetch as reader
+            when node.Action = GraphDef.RunAction.Restore &&
+                 node.Artifacts = GraphDef.ArtifactMode.Managed &&
+                 not node.Outputs.IsEmpty && GraphDef.isRemoteCacheable options node ->
+            let key = GraphDef.buildCacheKey node
+            let signal = hub.GetSignal<unit>($"prefetch:{key}")
+            if downloads.TryAdd(key, signal) then
+                hub.SubscribeBackground $"prefetch {node.Id}" [] (fun () ->
+                    DiagnosticsTelemetry.recordTask node.Id "prefetch-started"
+                    try reader.PrefetchOutputs key
+                    with ex -> Log.Warning(ex, "Prefetch failed for {NodeId}; retrying at restore", node.Id)
+                    DiagnosticsTelemetry.recordTask node.Id "prefetch-ended"
+                    signal.Set())
+            Some signal
+        | _ -> None
+
     buildProgress.BuildStarted()
+    // Start private downloads during build registration. Only materialization
+    // waits for the execution prerequisites and takes workspace locks.
+    let prepared =
+        schedule |> Seq.map (fun (node, dependencies) ->
+            let members = graph.Batches |> Map.tryFind node.Id
+            let downloads =
+                members |> Option.defaultValue (Set.singleton node.Id)
+                |> Seq.choose (fun id -> prefetch graph.Nodes[id]) |> List.ofSeq
+            node, dependencies, members, downloads) |> Seq.toArray
     api |> Option.iter (fun api ->
         apiBuild.Start()
 
@@ -465,6 +518,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
 
     let nodeResults = Concurrent.ConcurrentDictionary<string, TaskRequest * TaskStatus>()
     let productionDeclarations = Concurrent.ConcurrentDictionary<string, Contracts.ProvenanceDeclaration>()
+    let publications = Concurrent.ConcurrentDictionary<string, ISignal>()
     let carryProduction (node: GraphDef.Node) =
         let logicalNode = uploadGraph.Nodes |> Map.tryFind node.Id |> Option.defaultValue node
         let inputs =
@@ -493,9 +547,9 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             Dependencies = inputs |> List.map (fun (id, production) ->
                 { NodeId = id; ProductionId = production |> Option.map _.ProductionId }) }
         productionDeclarations[node.Id] <- production
+        if api.IsSome then
+            publications[production.ProductionId] <- hub.GetSignal<unit>($"reported:{production.ProductionId}")
         Some production
-    let scheduledExec = Concurrent.ConcurrentDictionary<string, bool>()
-    use hub = Hub.Create(options.MaxConcurrency)
 
     let acquireTargetLocks taskId progressIds locks =
         if locks |> Set.isEmpty then
@@ -510,16 +564,6 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             with _ ->
                 DiagnosticsTelemetry.recordTask taskId "lock-failed"
                 reraise()
-
-    // member node id -> batch id
-    let memberToBatch =
-        graph.Batches
-        |> Seq.collect (fun (KeyValue(batchId, members)) ->
-            members |> Seq.map (fun nodeId -> nodeId, batchId))
-        |> Map.ofSeq
-
-    let execId (nodeId: string) =
-        memberToBatch |> Map.tryFind nodeId |> Option.defaultValue nodeId
 
     let requestFor (node: GraphDef.Node) =
         match node.Action with
@@ -591,6 +635,47 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         DiagnosticsTelemetry.recordTask node.Id "restore-ended"
         summary
 
+    // A fatal error can stop the hub accepting new callbacks. Keep ownership
+    // of staged entries until a worker actually takes them.
+    let staged = Concurrent.ConcurrentDictionary<string, Cache.IEntry>()
+    let publish (node: GraphDef.Node) (entry: Cache.IEntry) (summary: Cache.TargetSummary) onCompleted =
+        staged[node.Id] <- entry
+        hub.SubscribeBackground $"upload {node.Id}" [] (fun () ->
+            staged.TryRemove(node.Id) |> ignore
+            use entry = entry
+            DiagnosticsTelemetry.recordTask node.Id "upload-started"
+            buildProgress.TaskUploading node.Id
+            let files = entry.Complete summary
+            let finish () =
+                buildProgress.TaskCompleted node.Id false summary.IsSuccessful
+                DiagnosticsTelemetry.recordTask node.Id "upload-ended"
+                onCompleted()
+
+            match api, summary.Provenance with
+            | Some client, Some declaration ->
+                DiagnosticsTelemetry.recordTask node.Id "cache-completed"
+                // Only Insights lineage requires parent-first ordering. No worker
+                // waits on a signal while holding a cache entry or target lock.
+                let parents =
+                    declaration.Dependencies |> List.choose (fun input ->
+                        input.ProductionId |> Option.bind (fun id ->
+                            match publications.TryGetValue id with
+                            | true, signal -> Some signal
+                            | _ -> None))
+                hub.SubscribeBackground $"report {node.Id}" parents (fun () ->
+                    DiagnosticsTelemetry.recordTask node.Id "report-started"
+                    client.AddArtifact node.ProjectDir node.ProjectName node.Target node.ProjectHash node.TargetHash
+                        files summary.IsSuccessful summary.StartedAt summary.EndedAt summary.Provenance
+                    publications[declaration.ProductionId].Set()
+                    finish())
+            | _ -> finish())
+
+    let ready id request status =
+        nodeResults[id] <- request, status
+        match status with
+        | TaskStatus.Success date -> hub.GetSignal<DateTime>(id).Set date
+        | _ -> ()
+
     let rec restoreNode (node: GraphDef.Node) =
         let cacheEntryId = GraphDef.buildCacheKey node
         let restoredSummary =
@@ -661,41 +746,27 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         let endedAt = DateTime.UtcNow
         DiagnosticsTelemetry.recordTask node.Id "execution-ended"
 
-        hub.SubscribeBackground $"Upload {node.Id}" [] (fun () ->
-            use _cacheEntry = cacheEntry
-            DiagnosticsTelemetry.recordTask node.Id "upload-started"
-            buildProgress.TaskUploading node.Id
-
-            let status =
-                if successful then TaskStatus.Success endedAt
-                else TaskStatus.Failure (endedAt, $"{node.Id} failed with exit code {lastStatusCode}")
-
-            // Execution has completed even if cache or Insights publication subsequently fails.
-            nodeResults[node.Id] <- (TaskRequest.Exec, status)
-
-            let summary =
-                { Cache.TargetSummary.Provenance = carryProduction node
-                  Cache.TargetSummary.Project = node.ProjectDir
-                  Cache.TargetSummary.Target = node.Target
-                  Cache.TargetSummary.Operations = operationAttempts
-                  Cache.TargetSummary.Outputs = outputState
-                  Cache.TargetSummary.IsSuccessful = successful
-                  Cache.TargetSummary.StartedAt = startedAt
-                  Cache.TargetSummary.EndedAt = endedAt
-                  Cache.TargetSummary.Duration = endedAt - startedAt
-                  Cache.TargetSummary.Cache = node.Artifacts }
-
-            let files = cacheEntry.Complete summary
-            api |> Option.iter (fun api -> api.AddArtifact node.ProjectDir node.ProjectName node.Target node.ProjectHash node.TargetHash files successful startedAt endedAt summary.Provenance)
-
-            match status with
-            | TaskStatus.Success completionDate ->
-                buildProgress.TaskCompleted node.Id false true
-                hub.GetSignal<DateTime>(node.Id).Set completionDate
-            | _ ->
-                buildProgress.TaskCompleted node.Id false false
-            DiagnosticsTelemetry.recordTask node.Id "upload-ended"
-        )
+        let provenance =
+            try carryProduction node
+            with _ ->
+                cacheEntry.Dispose()
+                reraise()
+        let summary =
+            { Cache.TargetSummary.Provenance = provenance
+              Cache.TargetSummary.Project = node.ProjectDir
+              Cache.TargetSummary.Target = node.Target
+              Cache.TargetSummary.Operations = operationAttempts
+              Cache.TargetSummary.Outputs = outputState
+              Cache.TargetSummary.IsSuccessful = successful
+              Cache.TargetSummary.StartedAt = startedAt
+              Cache.TargetSummary.EndedAt = endedAt
+              Cache.TargetSummary.Duration = endedAt - startedAt
+              Cache.TargetSummary.Cache = node.Artifacts }
+        let status =
+            if successful then TaskStatus.Success endedAt
+            else TaskStatus.Failure (endedAt, $"{node.Id} failed with exit code {lastStatusCode}")
+        publish node cacheEntry summary ignore
+        ready node.Id TaskRequest.Exec status
 
     let batchExecNode (batchNode: GraphDef.Node) =
         let batchId = batchNode.Id
@@ -766,8 +837,6 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             if successful then TaskStatus.Success endedAt
             else TaskStatus.Failure (endedAt, $"{batchNode.Id} failed with exit code {lastStatusCode}")
 
-        DiagnosticsTelemetry.recordTask batchNode.Id "finalization-started"
-
         // A batch is one execution, but its logical members retain content lineage.
         let preparedReports = System.Collections.Generic.HashSet<string>()
         let rec prepareReport nodeId =
@@ -777,11 +846,11 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                     if members.Contains dependencyId then prepareReport dependencyId
                 if cacheEntries[nodeId].IsSome then
                     carryProduction graph.Nodes[nodeId] |> ignore
-        members |> Set.iter prepareReport
 
         // Snapshot outputs and stage logs while the batch still owns its target locks.
         let preparedEntries =
             try
+                members |> Set.iter prepareReport
                 cacheEntries
                 |> Map.map (fun nodeId cacheEntry ->
                     let node = graph.Nodes[nodeId]
@@ -818,6 +887,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 DiagnosticsTelemetry.recordTask batchNode.Id "finalization-failed"
                 reraise()
 
+        DiagnosticsTelemetry.recordTask batchNode.Id "finalization-started"
         // Complete cache publication asynchronously after member data is safely staged.
         let mutable pendingFinalizations = preparedEntries.Count
         let completeBatchFinalization () =
@@ -833,99 +903,49 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                     if not flattenBatchProgress then
                         buildProgress.TaskCompleted batchNode.Id false false
 
-        preparedEntries
-        |> Map.iter (fun nodeId preparedEntry ->
-            let logicalNode = uploadGraph.Nodes |> Map.tryFind nodeId |> Option.defaultValue graph.Nodes[nodeId]
-            let publicationDependencies =
-                logicalNode.Dependencies - logicalNode.PhaseDependencies
-                |> Set.filter members.Contains
-                |> Seq.map (fun id -> hub.GetSignal<DateTime>($"provenance-published:{id}"))
-                |> Seq.toList
-            hub.SubscribeBackground $"upload {nodeId}" publicationDependencies (fun () ->
-                DiagnosticsTelemetry.recordTask nodeId "upload-started"
-                let node = graph.Nodes[nodeId]
-                buildProgress.TaskUploading node.Id
-                try
-                    let restored, memberStatus =
-                        match preparedEntry with
-                        | None ->
-                            let memberStatus = TaskStatus.Success restoredMembers[nodeId]
-                            nodeResults[nodeId] <- (TaskRequest.Restore, memberStatus)
-                            true, memberStatus
-                        | Some (cacheEntry, summary) ->
-                            use _cacheEntry = cacheEntry
-                            nodeResults[nodeId] <- (TaskRequest.Exec, status)
+        // Every member has been snapshotted under the batch locks. Reused
+        // members remain successful even when the native batch failed.
+        for KeyValue(nodeId, preparedEntry) in preparedEntries do
+            match preparedEntry with
+            | None ->
+                ready nodeId TaskRequest.Restore (TaskStatus.Success restoredMembers[nodeId])
+                buildProgress.TaskCompleted nodeId true true
+                completeBatchFinalization()
+            | Some (cacheEntry, summary) ->
+                publish graph.Nodes[nodeId] cacheEntry summary completeBatchFinalization
+                ready nodeId TaskRequest.Exec status
 
-                            let files = cacheEntry.Complete summary
-                            api |> Option.iter (fun api -> api.AddArtifact node.ProjectDir node.ProjectName node.Target node.ProjectHash node.TargetHash files successful startedAt endedAt summary.Provenance)
-                            false, status
+    for targetNode, dependencies, membersOpt, downloadSignals in prepared do
+        let id = targetNode.Id
+        DiagnosticsTelemetry.recordTask id "scheduled"
+        let schedDependencies =
+            downloadSignals @ (dependencies |> List.map hub.GetSignal<DateTime>)
 
-                    match memberStatus with
-                    | TaskStatus.Success completionDate ->
-                        Log.Debug("{NodeId} is successful", nodeId)
-                        buildProgress.TaskCompleted nodeId restored true
-                        hub.GetSignal<DateTime>(nodeId).Set completionDate
-                    | _ ->
-                        Log.Debug("{NodeId} has failed", nodeId)
-                        buildProgress.TaskCompleted nodeId false false
-                finally
-                    DiagnosticsTelemetry.recordTask nodeId "upload-ended"
-                    hub.GetSignal<DateTime>($"provenance-published:{nodeId}").Set endedAt
-                    completeBatchFinalization ()
-            )
+        let subscribe =
+            match targetNode.Action with
+            | GraphDef.RunAction.Exec -> hub.Subscribe
+            | GraphDef.RunAction.Restore -> hub.SubscribeBackground
+            | GraphDef.RunAction.Summary -> hub.SubscribeBackground
+            | GraphDef.RunAction.Ignore -> hub.SubscribeBackground
+
+        subscribe targetNode.Id schedDependencies (fun () ->
+            DiagnosticsTelemetry.recordTask id "ready"
+            let batchSchedule = buildBatchSchedule flattenBatchProgress graph targetNode membersOpt
+            buildProgress.BatchScheduled batchSchedule
+
+            match targetNode.Action with
+            | GraphDef.RunAction.Exec ->
+                let action = if membersOpt.IsSome then batchExecNode else execNode
+                action targetNode
+            | GraphDef.RunAction.Restore -> restoreNode targetNode
+            | GraphDef.RunAction.Summary -> summaryNode targetNode
+            | GraphDef.RunAction.Ignore -> ()
         )
 
-    // ----------------------------
-    // scheduling
-    // ----------------------------
-
-    let rec scheduleNode (node: GraphDef.Node) =
-        let id = execId node.Id
-
-        if scheduledExec.TryAdd(id, true) then
-            let targetNode = graph.Nodes[id]
-            DiagnosticsTelemetry.recordTask id "scheduled"
-
-            let membersOpt = graph.Batches |> Map.tryFind id
-
-            let schedDependencies =
-                targetNode.Dependencies
-                |> Seq.choose (fun depId ->
-                    // happily non-required nodes
-                    let node = graph.Nodes[depId]
-                    if node.Required then
-                        scheduleNode graph.Nodes[depId]
-                        hub.GetSignal<DateTime>(depId) |> Some
-                    else
-                        None)
-                |> List.ofSeq
-
-            let subscribe =
-                match targetNode.Action with
-                | GraphDef.RunAction.Exec -> hub.Subscribe
-                | GraphDef.RunAction.Restore -> hub.SubscribeBackground
-                | GraphDef.RunAction.Summary -> hub.SubscribeBackground
-                | GraphDef.RunAction.Ignore -> hub.SubscribeBackground
-
-            subscribe targetNode.Id schedDependencies (fun () ->
-                DiagnosticsTelemetry.recordTask id "ready"
-                let batchSchedule = buildBatchSchedule flattenBatchProgress graph targetNode membersOpt
-                buildProgress.BatchScheduled batchSchedule
-
-                match targetNode.Action with
-                | GraphDef.RunAction.Exec ->
-                    let action = if membersOpt.IsSome then batchExecNode else execNode
-                    action targetNode
-                | GraphDef.RunAction.Restore -> restoreNode targetNode
-                | GraphDef.RunAction.Summary -> summaryNode targetNode
-                | GraphDef.RunAction.Ignore -> ()
-            )
-
-    // schedule root nodes (exec id indirection handled in scheduleNode)
-    graph.RootNodes
-    |> Seq.iter (fun nodeId -> scheduleNode graph.Nodes[nodeId])
-
-    let status = hub.WaitCompletion()
+    let status =
+        try hub.WaitCompletion()
+        finally
+            for entry in staged.Values do entry.Dispose()
 
     let buildSummary () =
         let allNodeStatus =
@@ -974,7 +994,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             |> Map.iter (fun nodeId node ->
                 let executionId = execId nodeId
                 let isBatchNode = graph.Batches |> Map.containsKey nodeId
-                let wasScheduled = scheduledExec.ContainsKey executionId
+                let wasScheduled = scheduledExec.Contains executionId
                 let hasResult = nodeResults.ContainsKey nodeId
 
                 if not isBatchNode && wasScheduled && not hasResult then
