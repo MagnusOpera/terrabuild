@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.212.1-next]
+
 - Start dependent tasks as soon as outputs are staged, while cache uploads and Insights reporting continue in the background.
 - Fetch required remote artifacts early and avoid repeated lookups for missing cache entries.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.212.0-next...v0.212.1-next
 
 ## [0.212.0-next]
 
