@@ -1,0 +1,5 @@
+project image { @shell {} }
+
+target build {
+  @shell echo { args = "publish image" }
+}

@@ -40,6 +40,8 @@ type BuildControlsPanelProps = {
   onDebugBuildChange: (checked: boolean) => void;
   showIgnored: boolean;
   onShowIgnoredChange: (checked: boolean) => void;
+  showHashes: boolean;
+  onShowHashesChange: (checked: boolean) => void;
   showPhases: boolean;
   onShowPhasesChange: (checked: boolean) => void;
   projects: ProjectInfo[];
@@ -74,6 +76,8 @@ const BuildControlsPanel = ({
   onDebugBuildChange,
   showIgnored,
   onShowIgnoredChange,
+  showHashes,
+  onShowHashesChange,
   showPhases,
   onShowPhasesChange,
   projects,
@@ -249,6 +253,14 @@ const BuildControlsPanel = ({
                     checked={debugBuild}
                     onChange={(event) =>
                       onDebugBuildChange(event.currentTarget.checked)
+                    }
+                  />
+
+                  <Checkbox
+                    label="Show hash dependencies"
+                    checked={showHashes}
+                    onChange={(event) =>
+                      onShowHashesChange(event.currentTarget.checked)
                     }
                   />
 

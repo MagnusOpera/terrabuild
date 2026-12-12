@@ -3,6 +3,7 @@ open Terrabuild.Lang.AST
 open Terrabuild.Configuration.AST
 open Helpers
 open Errors
+open Terrabuild.Expression
 
 let toExtension requireScript (name: string) (block: Block) =
     block
@@ -59,3 +60,19 @@ let toLocals (block: Block) =
                     |> List.map (fun a -> (a.Name, a.Value))
                     |> Map.ofList
     variables
+
+// Only target depends_on lists accept the .hash selector.
+let rec targetDependencies expression =
+    let rec reference = function
+        | Expr.Located (_, value) -> reference value
+        | Expr.Variable name when name.StartsWith("target.", System.StringComparison.Ordinal) ->
+            name.Substring("target.".Length)
+        | Expr.Function (Function.Item, [Expr.Variable name; Expr.String "hash"])
+            when name.StartsWith("target.", System.StringComparison.Ordinal) ->
+            name.Substring("target.".Length) + ".hash"
+        | Expr.Variable name -> raiseInvalidArg $"Invalid target dependency '{name}'"
+        | _ -> raiseInvalidArg "Expected a target reference optionally followed by .hash"
+    match expression with
+    | Expr.Located (_, value) -> targetDependencies value
+    | Expr.List values -> values |> Seq.map reference |> Set.ofSeq
+    | _ -> raiseInvalidArg "Array of dependencies expected"

@@ -106,6 +106,7 @@ const App = () => {
   const [logBuild, setLogBuild] = useState(false);
   const [debugBuild, setDebugBuild] = useState(false);
   const [showIgnored, setShowIgnored] = useState(false);
+  const [showHashes, setShowHashes] = useState(false);
   const [showPhases, setShowPhases] = useState(false);
   const [parallelism, setParallelism] = useState("");
   const [engine, setEngine] = useState("default");
@@ -512,9 +513,18 @@ const App = () => {
         phase ?? ""
       )}`;
     const phaseDependencies = graph.phases ?? {};
-    const visibleGraphNodes = Object.values(graph.nodes).filter(
-      (node) => showIgnored || node.action !== "ignore"
-    );
+    const visibleGraphNodes: GraphNode[] = Object.values(graph.nodes)
+      .filter((node) => showIgnored || node.action !== "ignore")
+      .map((node) => ({ ...node, hashInputs: graph.hashEdges?.[node.id] }));
+    if (showHashes) {
+      for (const node of Object.values(graph.hashNodes ?? {})) {
+        visibleGraphNodes.push({
+          ...node,
+          hashOnly: true,
+          hashInputs: graph.hashEdges?.[node.id],
+        });
+      }
+    }
     const participatingPhases = new Set<string>();
     const addPhase = (phase: string) => {
       if (participatingPhases.has(phase)) {
@@ -566,7 +576,9 @@ const App = () => {
         return {
           id: project.flowId,
           data: {
-            label: hasProjectName ? projectName : project.directory,
+            label: project.targets.every((node) => node.hashOnly)
+              ? `${projectName || project.directory} · Hash only`
+              : projectName || project.directory,
             meta: project,
           },
           position: { x: 0, y: 0 },
@@ -580,7 +592,9 @@ const App = () => {
     const edgeSet = new Set<string>();
     const projectEdges: Edge[] = [];
     nodeMap.forEach((node) => {
-      node.dependencies.forEach((dependency) => {
+      const hashes = showHashes ? node.hashInputs ?? [] : [];
+      [...node.dependencies, ...hashes].forEach((dependency, index) => {
+        const hashEdge = index >= node.dependencies.length;
         const depNode = nodeMap.get(dependency);
         if (!depNode) {
           return;
@@ -593,7 +607,7 @@ const App = () => {
         if (!visibleProjects.has(source) || !visibleProjects.has(target)) {
           return;
         }
-        const edgeId = `${source}->${target}`;
+        const edgeId = `${source}->${target}${hashEdge ? ":hash" : ""}`;
         if (edgeSet.has(edgeId)) {
           return;
         }
@@ -603,7 +617,9 @@ const App = () => {
           source,
           target,
           type: "default",
-          style: { stroke: edgeStroke },
+          style: hashEdge
+            ? { stroke: phaseStroke, strokeDasharray: "4 5" }
+            : { stroke: edgeStroke },
           markerStart: {
             type: MarkerType.ArrowClosed,
             color: edgeStroke,
@@ -613,6 +629,14 @@ const App = () => {
         });
       });
     });
+
+    // A project may both plan against and deploy the same upstream build.
+    // Separate parallel links so the solid execution edge cannot hide the dashed one.
+    for (const edge of projectEdges) {
+      if (edge.id.endsWith(":hash") && edgeSet.has(`${edge.source}->${edge.target}`)) {
+        edge.style = { ...edge.style, transform: "translateY(-8px)" };
+      }
+    }
 
     const phaseProjects = new Map<string, Node[]>();
     const unphasedProjects: Node[] = [];
@@ -741,7 +765,7 @@ const App = () => {
       nodes: [...positionedPhases, ...positionedUnphased, ...positionedChildren],
       edges: [...projectEdges, ...phaseEdges],
     };
-  }, [graph, showIgnored, showPhases, selectedNodeId, layoutVersion, effectiveColorScheme, theme]);
+  }, [graph, showIgnored, showHashes, showPhases, selectedNodeId, layoutVersion, effectiveColorScheme, theme]);
 
   useEffect(() => {
     const isDark = effectiveColorScheme === "dark";
@@ -1127,6 +1151,7 @@ const App = () => {
     const freshResults: Record<string, TargetSummary> = {};
     await Promise.all(
       project.targets.map(async (node) => {
+        if (node.hashOnly) return;
         const cacheKey = `${node.projectHash}/${node.target}/${node.targetHash}`;
         if (nodeResults[cacheKey]) {
           return;
@@ -1184,6 +1209,11 @@ const App = () => {
     }
     const nextKey =
       `${nextTarget.projectHash}/${nextTarget.target}/${nextTarget.targetHash}`;
+    if (nextTarget.hashOnly) {
+      setSelectedTargetKey(nextKey);
+      setShowTerminal(false);
+      return;
+    }
     if (showTerminal) {
       await showTargetLog(nextKey, nextTarget, true);
       return;
@@ -1247,6 +1277,11 @@ const App = () => {
     target: GraphNode,
     forceShow: boolean = false
   ) => {
+    if (target.hashOnly) {
+      setSelectedTargetKey(key);
+      setShowTerminal(false);
+      return;
+    }
     if (!forceShow && selectedTargetKey === key) {
       setSelectedTargetKey(null);
       selectedTargetKeyRef.current = null;
@@ -1353,6 +1388,13 @@ const App = () => {
               onShowIgnoredChange={(checked) => {
                 setManualPositions({});
                 setShowIgnored(checked);
+              }}
+              showHashes={showHashes}
+              onShowHashesChange={(checked) => {
+                setManualPositions({});
+                setShowHashes(checked);
+                setSelectedProject(null);
+                setSelectedNodeId(null);
               }}
               showPhases={showPhases}
               onShowPhasesChange={(checked) => {

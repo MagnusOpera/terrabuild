@@ -17,6 +17,7 @@ let private buildNode id dependencies phase action artifacts build required =
       Node.Locks = Set.empty
       Node.Dependencies = dependencies
       Node.PhaseDependencies = Set.empty
+      Node.HashOnly = Map.empty
       Node.Outputs = Set.empty
       Node.ProjectHash = id
       Node.TargetHash = id

@@ -299,7 +299,11 @@ let renderExplanation (report: Report) =
         | None -> builder.AppendLine("  cache: not consulted") |> ignore
 
         match node.Fingerprint with
-        | Some fingerprint -> builder.AppendLine($"  cache key: {fingerprint.CacheKey}") |> ignore
+        | Some fingerprint ->
+            builder.AppendLine($"  cache key: {fingerprint.CacheKey}") |> ignore
+            for input in fingerprint.DependencyTargetHashes do
+                if not (List.contains input.Id node.Dependencies) || List.contains input.Id node.PhaseDependencies then
+                    builder.AppendLine($"  hash dependency: {input.Id} ({input.Hash})") |> ignore
         | None -> ()
 
         if node.EvaluationInputs <> [] then
@@ -501,18 +505,17 @@ let private nodeReports
                         |> Option.bind (fun project -> project.Targets |> Map.tryFind node.Target)
                         |> Option.map (fun target -> target.Hash)
                     let dependencies =
-                        node.Dependencies - node.PhaseDependencies
-                        |> Seq.sort
+                        GraphDef.hashDependencies node
                         |> Seq.map (fun dependencyId -> {
                             DependencyFingerprint.Id = dependencyId
-                            Hash = resolvedGraph.Value.Nodes[dependencyId].TargetHash
+                            Hash = node.HashOnly |> Map.tryFind dependencyId |> Option.defaultWith (fun () -> resolvedGraph.Value.Nodes[dependencyId].TargetHash)
                         })
                         |> List.ofSeq
                     {
                         TargetFingerprint.DeclaredTargetHash = declaredTargetHash
                         OperationHashes = node.Operations |> List.map GraphDef.operationCacheHash
                         DependencyTargetHashes = dependencies
-                        PhaseDependenciesExcludedFromHash = node.PhaseDependencies |> Seq.sort |> List.ofSeq
+                        PhaseDependenciesExcludedFromHash = node.PhaseDependencies |> Seq.filter (node.HashOnly.ContainsKey >> not) |> Seq.sort |> List.ofSeq
                         TargetHash = node.TargetHash
                         CacheKey = GraphDef.buildCacheKey node
                     })

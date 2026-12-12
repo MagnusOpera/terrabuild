@@ -16,6 +16,7 @@ let buildNode id clusterHash action deps group req =
       Node.Locks = Set.empty
       Node.Dependencies = deps
       Node.PhaseDependencies = Set.empty
+      Node.HashOnly = Map.empty
       Node.Outputs = Set.empty
       Node.ProjectHash = ""
       Node.TargetHash = ""

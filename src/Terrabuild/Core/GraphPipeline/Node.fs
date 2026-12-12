@@ -37,8 +37,7 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
         dependsOns
 
 
-    let buildDependencies (projectConfig: Configuration.Project) (project: string) (target: string) =
-        let dependsOns = buildDependsOn projectConfig target
+    let buildDependencies (projectConfig: Configuration.Project) (project: string) (dependsOns: Set<string>) =
 
         dependsOns
         |> Seq.collect (fun dependsOn ->
@@ -82,8 +81,16 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
         let processNode() =
             nodeStates[nodeId] <- Visiting
 
-            let allDeps = buildDependencies projectConfig project target
-            let children = allDeps |> Set.map (fun (project, target) -> $"{project}:{target}")
+            let references = buildDependsOn projectConfig target
+            let hashes, ordinary = references |> Set.partition (fun name -> name.EndsWith(".hash", StringComparison.Ordinal))
+            let strong = buildDependencies projectConfig project ordinary
+            let hashInputs =
+                hashes
+                |> Set.map (fun name -> name.Substring(0, name.Length - ".hash".Length))
+                |> buildDependencies projectConfig project
+            let allDeps = strong + hashInputs
+            let ids deps = deps |> Set.map (fun (project, target) -> $"{project}:{target}")
+            let children = ids strong
 
             // ensure children exist
             for (project, target) in allDeps do
@@ -92,7 +99,7 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
             let targetContent = [
                 yield projectConfig.Hash
                 yield targetConfig.Hash
-                yield! children |> Seq.map (fun nodeId -> allNodes[nodeId].TargetHash)
+                yield! ids allDeps |> Seq.map (fun nodeId -> allNodes[nodeId].TargetHash)
                 if targetConfig.EnvironmentSensitive = Some true then
                     yield!
                         targetConfig.EvaluationInputs
@@ -129,6 +136,7 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
                   Node.Batch = targetConfig.Batch
                   Node.Dependencies = children
                   Node.PhaseDependencies = Set.empty
+                  Node.HashOnly = ids (hashInputs - strong) |> Seq.map (fun id -> id, allNodes[id].TargetHash) |> Map.ofSeq
                   Node.Outputs = targetOutput
 
                   Node.ClusterHash = None

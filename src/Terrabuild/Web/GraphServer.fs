@@ -193,7 +193,8 @@ let private buildBatchGraph readConfig targets projects configuration environmen
     let options = { options with MaxConcurrency = System.Environment.ProcessorCount |> max 1 }
     let fullGraph = GraphPipeline.Node.build options config |> GraphPipeline.Phase.build
     let selectedGraph = GraphPipeline.Selection.build options config fullGraph
-    let resolvedGraph = GraphPipeline.Resolve.build options config selectedGraph
+    let resolvedGraph, inputs =
+        GraphPipeline.Resolve.resolveWithPlatform (ContainerPlatform.resolver options.Engine) options config fullGraph selectedGraph
     let graph = GraphPipeline.Action.build options cache resolvedGraph
     let graph = GraphPipeline.Cascade.build graph
     let finalGraph = GraphPipeline.Batch.build options config graph
@@ -211,7 +212,7 @@ let private buildBatchGraph readConfig targets projects configuration environmen
             Completeness = "complete"
             Error = None
         }
-    finalGraph, options, report
+    finalGraph, options, report, inputs
 
 let private resolveWorkspace (workspace: string option) =
     match workspace with
@@ -478,7 +479,7 @@ let start (graphArgs: ParseResults<ConsoleArgs>) (logEnabled: bool) (debugEnable
             if targets.IsEmpty then
                 return Results.BadRequest("At least one target is required.")
             else
-                let graph, options, report =
+                let graph, options, report, inputs =
                     lock workspaceLock (fun () ->
                         buildBatchGraph readConfig targets projects configuration environment engine
                     )
@@ -489,6 +490,15 @@ let start (graphArgs: ParseResults<ConsoleArgs>) (logEnabled: bool) (debugEnable
                     |> Map.ofSeq
                 let payload =
                     {| nodes = graph.Nodes
+                       hashNodes =
+                           inputs |> Map.filter (fun id _ -> not (graph.Nodes.ContainsKey id))
+                           |> Map.map (fun _ node ->
+                               { node with Dependencies = Set.empty; Operations = []; EvaluationInputs = [] })
+                       hashEdges =
+                           inputs |> Map.map (fun id node ->
+                               if graph.Nodes.ContainsKey id then node.HashOnly |> Map.keys |> Set.ofSeq
+                               else GraphDef.hashDependencies node)
+                           |> Map.filter (fun _ ids -> not ids.IsEmpty)
                        explanations = explanations
                        phases = graph.Phases
                        rootNodes = graph.RootNodes
@@ -511,7 +521,7 @@ let start (graphArgs: ParseResults<ConsoleArgs>) (logEnabled: bool) (debugEnable
             if targets.IsEmpty then
                 return Results.BadRequest("At least one target is required.")
             else
-                let graph, _, _ =
+                let graph, _, _, _ =
                     lock workspaceLock (fun () ->
                         buildBatchGraph readConfig targets projects configuration environment engine
                     )

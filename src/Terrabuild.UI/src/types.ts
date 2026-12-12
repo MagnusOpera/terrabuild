@@ -13,6 +13,8 @@ export type GraphNode = {
   target: string;
   phase?: string | null;
   dependencies: string[];
+  hashOnly?: boolean;
+  hashInputs?: string[];
   projectHash: string;
   targetHash: string;
   action: "ignore" | "summary" | "restore" | "exec";
@@ -65,6 +67,8 @@ export type NodeExplanation = {
 
 export type GraphResponse = {
   nodes: Record<string, GraphNode>;
+  hashNodes?: Record<string, GraphNode>;
+  hashEdges?: Record<string, string[]>;
   explanations: Record<string, NodeExplanation>;
   phases?: Record<string, string[]>;
   rootNodes?: string[];

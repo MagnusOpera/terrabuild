@@ -236,8 +236,8 @@ let private runPipelineWithCacheAndPlatform platform (cache: Cache.ICache) optio
     let options, config = Configuration.read options
     let fullGraph = GraphPipeline.Node.build options config |> GraphPipeline.Phase.build
     let sourceGraph = GraphPipeline.Selection.build options config fullGraph
-    GraphPipeline.EnvironmentSensitivity.validate sourceGraph |> ignore
-    let resolvedGraph = GraphPipeline.Resolve.buildWithPlatform (fun () -> platform) options config sourceGraph
+    GraphPipeline.Selection.withHashInputs fullGraph sourceGraph |> GraphPipeline.EnvironmentSensitivity.validate |> ignore
+    let resolvedGraph = GraphPipeline.Resolve.buildWithPlatform (fun () -> platform) options config fullGraph sourceGraph
     let actionGraph = GraphPipeline.Action.build options cache resolvedGraph
     let cascadedGraph = GraphPipeline.Cascade.build actionGraph
     let finalGraph = GraphPipeline.Batch.build options config cascadedGraph
@@ -441,8 +441,7 @@ target test { @shell echo { args = "test" } }
         let current =
             global.Program.buildImpactNodes options config
             |> GraphPipeline.Phase.build
-            |> GraphPipeline.Selection.build options config
-            |> GraphPipeline.Resolve.build options config
+            |> fun full -> GraphPipeline.Selection.build options config full |> GraphPipeline.Resolve.build options config full
         let baseline = global.Program.selectImpactBaseGraph options config stored
         let result = global.Program.buildImpactResult "ancestor" options.HeadCommit options.Targets current baseline
         result.Impacts |> should equal (Map [ "app:build", "changed" ])
@@ -1999,6 +1998,7 @@ let ``Action evaluation fails closed when dependencies cannot be fulfilled`` () 
               Locks = Set.empty
               Dependencies = Set [ dependency ]
               PhaseDependencies = Set.empty
+              HashOnly = Map.empty
               Outputs = Set.empty
               ProjectHash = $"project-{id}"
               TargetHash = $"target-{id}"
@@ -2027,3 +2027,97 @@ let ``Action evaluation fails closed when dependencies cannot be fulfilled`` () 
                 (NoopCache() :> Cache.ICache)
                 graph
             |> ignore))
+
+[<Test>]
+let ``Hash dependencies resolve transitive inputs without scheduling producers`` () =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" """
+workspace {}
+target prepare {}
+target build { depends_on = [ target.prepare ] }
+target plan { depends_on = [ target.^build.hash ] artifacts = ~managed }
+target apply { depends_on = [ target.plan, target.^build ] }
+"""
+        writeFile workspace "image/PROJECT" """
+project image { @shell {} }
+target prepare { @shell echo { args = "prepare" } }
+target build { @shell echo { args = "build" } }
+"""
+        writeFile workspace "infra/PROJECT" """
+project infra { depends_on = [ project.image ] }
+target plan { @shell echo { args = "plan" } }
+target apply { @shell echo { args = "apply" } }
+"""
+        let plan = "workspace/path#infra:plan"
+        let build = "workspace/path#image:build"
+        let apply = "workspace/path#infra:apply"
+        let run target = runPipeline (baseOptions workspace (Set.singleton target))
+        let planning = run "plan"
+        planning.FinalGraph.Nodes |> Map.keys |> Seq.toList |> should equal [plan]
+        let deployment = run "apply"
+        deployment.SourceGraph.Nodes[apply].Dependencies |> should equal (Set [ plan; build ])
+        let node = planning.ResolvedGraph.Nodes[plan]
+        node.HashOnly |> should equal (Map [ build, deployment.ResolvedGraph.Nodes[build].TargetHash ])
+        node.TargetHash |> should equal deployment.ResolvedGraph.Nodes[plan].TargetHash
+        node.Dependencies.IsEmpty |> should equal true
+        let cached =
+            let options = { baseOptions workspace (Set.singleton "apply") with Force = false }
+            runPipelineWithCache (successCache [ GraphDef.buildCacheKey node ]) options
+        cached.ActionGraph.Nodes[build].Action |> should equal RunAction.Exec
+        cached.ActionGraph.Nodes[plan].Action |> should equal RunAction.Restore
+        let full = planning.FullGraph
+        let config = planning.Config
+        let image = config.Projects["workspace/path#image"]
+        let prepare = { image.Targets["prepare"] with Hash = "changed" }
+        let changed = { image with Targets = image.Targets.Add("prepare", prepare) }
+        let altered = { config with Projects = config.Projects.Add("workspace/path#image", changed) }
+        let resolved = GraphPipeline.Resolve.buildWithPlatform (fun () -> None) planning.Options altered full planning.SourceGraph
+        resolved.Nodes[plan].TargetHash |> should not' (equal node.TargetHash))
+
+[<TestCase("target.build.hash", "target.build")>]
+[<TestCase("target.build", "target.build.hash")>]
+let ``Strong dependency wins across scopes`` (inherited: string, local: string) =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" $"""
+workspace {{}}
+target build {{}}
+target plan {{ depends_on = [ {inherited} ] }}
+"""
+        writeFile workspace "app/PROJECT" $"""
+project app {{ @shell {{}} }}
+target build {{ @shell echo {{ args = "build" }} }}
+target plan {{
+  depends_on = [ {local} ]
+  @shell echo {{ args = "plan" }}
+}}
+"""
+        let stages = runPipeline (baseOptions workspace (Set.singleton "plan"))
+        let node = stages.ResolvedGraph.Nodes["workspace/path#app:plan"]
+        node.HashOnly.IsEmpty |> should equal true
+        node.Dependencies |> should equal (Set.singleton "workspace/path#app:build"))
+
+[<Test>]
+let ``Hash dependencies reject mixed cycles`` () =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" """
+workspace {}
+target build { depends_on = [ target.plan.hash ] }
+target plan { depends_on = [ target.build ] }
+"""
+        writeFile workspace "app/PROJECT" """
+project app { @shell {} }
+target build { @shell echo { args = "build" } }
+target plan { @shell echo { args = "plan" } }
+"""
+        assertKnownErrorContains "Circular target dependency" (fun () ->
+            runPipeline (baseOptions workspace (Set.singleton "plan")) |> ignore))
+
+[<Test>]
+let ``Hash selector rejects unknown suffixes`` () =
+    withTempWorkspace (fun workspace ->
+        writeFile workspace "WORKSPACE" """
+workspace {}
+target plan { depends_on = [ target.build.digest ] }
+"""
+        assertKnownErrorContains "Expected a target reference" (fun () ->
+            runPipeline (baseOptions workspace (Set.singleton "plan")) |> ignore))

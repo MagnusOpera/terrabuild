@@ -1,0 +1,9 @@
+project infra { depends_on = [ project.image ] }
+
+target plan {
+  @shell echo { args = "plan ${project.image.version}" }
+}
+
+target apply {
+  @shell echo { args = "apply" }
+}

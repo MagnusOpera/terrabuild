@@ -66,7 +66,9 @@ const NodeDetailsPanel = ({
                     color={selectedTargetKey === cacheKey ? "blue" : "gray"}
                     onClick={() => onSelectTarget(cacheKey, target)}
                     rightSection={
-                      summary ? (
+                      target.hashOnly ? (
+                        <Badge color="blue">Hash only</Badge>
+                      ) : summary ? (
                         <Badge color={summary.isSuccessful ? "green" : "red"}>
                           {summary.isSuccessful ? "Success" : "Failed"}
                         </Badge>
@@ -80,7 +82,18 @@ const NodeDetailsPanel = ({
                 );
               })}
             </Stack>
-            {selectedTargetKey ? (
+            {selectedTarget?.hashInputs?.length ? (
+              <>
+                <Text fw={600}>Hash dependencies</Text>
+                <Code block>{selectedTarget.hashInputs.join("\n")}</Code>
+              </>
+            ) : null}
+            {selectedTarget?.hashOnly ? (
+              <>
+                <Text fw={600}>Target hash</Text>
+                <Code block>{selectedTarget.targetHash}</Code>
+              </>
+            ) : selectedTargetKey ? (
               <>
                 <Divider my="xs" />
                 <Text fw={600}>Why Terrabuild chose this</Text>

@@ -408,8 +408,8 @@ let private runPhase (storage: FolderStorage) workspace homeRoot variables =
             let options, config = Configuration.read options
             let graphNode = GraphPipeline.Node.build options config
             let graphSelection = GraphPipeline.Selection.build options config graphNode
-            GraphPipeline.EnvironmentSensitivity.validate graphSelection |> ignore
-            let graphResolved = GraphPipeline.Resolve.build options config graphSelection
+            GraphPipeline.Selection.withHashInputs graphNode graphSelection |> GraphPipeline.EnvironmentSensitivity.validate |> ignore
+            let graphResolved = GraphPipeline.Resolve.build options config graphNode graphSelection
             let graphAction = GraphPipeline.Action.build options (cache :> Cache.ICache) graphResolved
             let graphCascade = GraphPipeline.Cascade.build graphAction
             let graphBatch = GraphPipeline.Batch.build options config graphCascade

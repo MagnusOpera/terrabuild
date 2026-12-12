@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Track a target’s hash with `target.build.hash` or `target.^build.hash` without running it, and show these dependencies in the graph on demand.
+
 ## [0.211.6]
 
 - Stop citing unconfirmed cached external dependency productions so Insights reporting does not fail otherwise successful builds.

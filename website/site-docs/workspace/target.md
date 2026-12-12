@@ -14,6 +14,7 @@ The `depends_on` attribute uses target references:
 
 - `target.^<name>`: require the target on upstream dependency projects
 - `target.<name>`: require the target on the current project
+- `target.<name>.hash` and `target.^<name>.hash` include the [target fingerprint](../getting-started/graph#hash-dependencies) without requesting execution. Ordinary references take precedence across scopes.
 
 References only add targets that exist in the relevant project scope. For example, `target.^build` adds `build` only for upstream dependency projects that define a `build` target, and `target.dist` adds the same-project `dist` target only when the current project defines it.
 
@@ -71,7 +72,7 @@ The following arguments are supported:
 
 * `identifier` - (Mandatory) Identifier of the target. This defines the target name that applies globally to all projects.
 * `phase` - (Optional) Assign matching project targets to a [workspace phase](./phase), using `phase.<name>`. A project target inherits this value when it does not declare `phase`; it can override it with another phase or opt out using `phase = nothing`.
-* `depends_on` - (Optional) List of target references that must complete first. Use `target.^<name>` for upstream project dependencies and `target.<name>` for same-project dependencies.
+* `depends_on` - (Optional) List of execution and hash dependencies. Use `target.^<name>` for upstream project dependencies and `target.<name>` for same-project dependencies.
 * `outputs` - (Optional) Override default outputs for this target. By default, the value is the set of `outputs` from the project configuration and extensions used in the target. Specifies which files/directories should be cached as build artifacts.
 * `build` - (Optional) Override default build mode. By default, the target is built if the hash has changed (`~auto`). Possible values:
   * `~auto` - Build when changes are detected (default)

@@ -1,0 +1,4 @@
+workspace {}
+target build { artifacts = ~external }
+target plan { depends_on = [ target.^build.hash ] }
+target apply { depends_on = [ target.plan, target.^build ] }

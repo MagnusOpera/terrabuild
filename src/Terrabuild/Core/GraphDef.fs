@@ -72,6 +72,9 @@ type Node = {
     Dependencies: string set
     [<JsonIgnore>]
     PhaseDependencies: string set
+    // Additional cache inputs only. Ordinary dependencies already contribute their hashes.
+    [<JsonIgnore>]
+    HashOnly: Map<string, string>
     Outputs: string set
 
     ProjectHash: string
@@ -101,6 +104,10 @@ type Graph = {
     Batches: Map<string, string set>
     Phases: Map<string, string set>
 }
+
+/// Inputs to the target fingerprint, independent of phase ordering.
+let hashDependencies (node: Node) =
+    (node.Dependencies - node.PhaseDependencies) + (node.HashOnly |> Map.keys |> Set.ofSeq)
 
 let buildCacheKey (node: Node) = $"{node.ProjectHash}/{node.Target}/{node.TargetHash}"
 

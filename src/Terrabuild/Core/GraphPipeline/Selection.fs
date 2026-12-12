@@ -3,6 +3,18 @@ open Collections
 open System.Collections.Generic
 open GraphDef
 
+/// Include fingerprint inputs for validation without selecting them for execution.
+let withHashInputs (full: Graph) (selected: Graph) =
+    let mutable inputs = selected.Nodes
+    let rec includeInput id =
+        if not (inputs.ContainsKey id) then
+            let node = full.Nodes[id]
+            inputs <- inputs.Add(id, node)
+            hashDependencies node |> Set.iter includeInput
+    for node in selected.Nodes.Values do
+        node.HashOnly |> Map.iter (fun id _ -> includeInput id)
+    { selected with Nodes = inputs }
+
 let build (options: ConfigOptions.Options) (configuration: Configuration.Workspace) (graph: Graph) =
     let selectedRoots =
         configuration.SelectedProjects

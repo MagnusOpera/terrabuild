@@ -63,6 +63,7 @@ let private buildNode id projectDir projectHash targetHash =
       GraphDef.Node.Locks = Set.empty
       GraphDef.Node.Dependencies = Set.empty
       GraphDef.Node.PhaseDependencies = Set.empty
+      GraphDef.Node.HashOnly = Map.empty
       GraphDef.Node.Outputs = Set.empty
       GraphDef.Node.ProjectHash = projectHash
       GraphDef.Node.TargetHash = targetHash

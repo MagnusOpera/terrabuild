@@ -106,23 +106,24 @@ let internal resolveTargetOperationsWithPlatform
 let internal resolveTargetOperations (options: ConfigOptions.Options) projectConfig targetConfig contextHash batchContext =
     resolveTargetOperationsWithPlatform (ContainerPlatform.resolver options.Engine) options projectConfig targetConfig contextHash batchContext
 
-let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.Options) (configuration: Configuration.Workspace) (graph: Graph) =
+let internal resolveWithPlatform defaultContainerPlatform (options: ConfigOptions.Options) (configuration: Configuration.Workspace) (fullGraph: Graph) (graph: Graph) =
     let allNodes = Dictionary<string, Node>()
     let processedNodes = Dictionary<string, bool>()
 
     let rec resolveNode nodeId =
-        let sourceNode = graph.Nodes[nodeId]
+        let sourceNode = fullGraph.Nodes[nodeId]
         let projectConfig = configuration.Projects[sourceNode.ProjectId]
         let targetConfig = projectConfig.Targets[sourceNode.Target]
 
         let processNode () =
-            for childId in sourceNode.Dependencies do
+            // Phase barriers constrain execution only. Following them here can create false cycles.
+            let contentDependencies = hashDependencies sourceNode
+            for childId in contentDependencies do
                 resolveNode childId
 
             let cachable, batchable, ops, declaration =
                 resolveTargetOperationsWithPlatform defaultContainerPlatform options projectConfig targetConfig projectConfig.Hash None
 
-            let contentDependencies = sourceNode.Dependencies - sourceNode.PhaseDependencies
             let canReuseCache =
                 List.forall operationHasKnownPlatform ops
                 && (contentDependencies |> Seq.forall (fun childId -> allNodes[childId].CanReuseCache))
@@ -167,6 +168,7 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
                     Provenance = Some {
                         declaration with
                             Transformations = declaration.Transformations |> List.map (fun item -> { item with NodeId = sourceNode.Id }) }
+                    HashOnly = sourceNode.HashOnly |> Map.map (fun id _ -> allNodes[id].TargetHash)
                     Operations = ops
                     Artifacts = cache
                     Outputs = targetOutput
@@ -183,8 +185,14 @@ let internal buildWithPlatform defaultContainerPlatform (options: ConfigOptions.
     |> Map.keys
     |> Seq.iter resolveNode
 
-    { graph with
-        Graph.Nodes = allNodes |> Map.ofDict }
+    let resolved = allNodes |> Map.ofDict
+    let selected =
+        if resolved.Count = graph.Nodes.Count then resolved
+        else graph.Nodes |> Map.map (fun id _ -> resolved[id])
+    { graph with Graph.Nodes = selected }, resolved
 
-let build (options: ConfigOptions.Options) configuration graph =
-    buildWithPlatform (ContainerPlatform.resolver options.Engine) options configuration graph
+let internal buildWithPlatform platform options configuration fullGraph graph =
+    resolveWithPlatform platform options configuration fullGraph graph |> fst
+
+let build (options: ConfigOptions.Options) configuration fullGraph graph =
+    buildWithPlatform (ContainerPlatform.resolver options.Engine) options configuration fullGraph graph

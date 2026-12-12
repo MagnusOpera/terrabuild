@@ -77,12 +77,7 @@ let toTarget (block: Block) =
 
     let dependsOn =
         block |> tryFindAttribute "depends_on"
-        |> Option.map Dependencies.findArrayOfDependencies
-        |> Option.map (fun dependsOn ->
-            dependsOn |> Set.map (fun dependency ->
-                match dependency with
-                | String.Regex "^target\.(.*)$" [targetIdentifier] -> targetIdentifier
-                | _ -> raiseInvalidArg $"Invalid target dependency '{dependency}'"))
+        |> Option.map targetDependencies
     let outputs = block |> tryFindAttribute "outputs"
     let build = block |> tryFindAttribute "build"
     let cache = block |> tryFindAttribute "artifacts"

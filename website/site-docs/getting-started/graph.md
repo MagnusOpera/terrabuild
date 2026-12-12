@@ -39,6 +39,28 @@ Dependency references are permissive by project:
 
 Circular target dependency chains are rejected during graph construction and reported with the cycle path.
 
+## Hash dependencies
+
+Use `target.build.hash` for a local target or `target.^build.hash` for upstream projects. Terrabuild includes the full target fingerprint, including transitive inputs, in the consumer’s cache key. This reference alone never requests a build, restores its artifacts or waits for it.
+
+For example, a deployment plan can use an image tag derived from `project.image.version` before the image exists. Applying the plan needs the published image.
+
+```hcl
+target plan {
+  depends_on = [ target.^build.hash ]
+}
+
+target apply {
+  depends_on = [ target.plan, target.^build ]
+}
+```
+
+Running `plan` alone skips the image build. Running `apply` allows planning and building to overlap. Both must succeed before deployment. Keep an ordinary dependency if planning reads a generated file or queries the registry for the image digest. The `.hash` selector does not expose a value for command interpolation.
+
+Terrabuild still resolves upstream configuration and operations. A changed fingerprint invalidates the plan. Rebuilding with the same fingerprint does not by itself invalidate it. If both forms refer to the same target, the ordinary dependency wins and the hash counts once. Independent phase constraints still apply.
+
+The graph UI shows execution by default. Enable **Show hash dependencies** to see additional inputs and dashed links between projects. For targets in the same project, inspect the target details.
+
 ## How projects become a graph
 
 This example has two applications and one library behind each application. Extensions can discover project dependencies, and a `PROJECT` file can also declare them explicitly.

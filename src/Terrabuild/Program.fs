@@ -446,10 +446,10 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
         let sourceGraph = runPreparation (fun () -> runPhase "graph-selection" (fun () -> GraphPipeline.Selection.build options config phaseGraph))
         checkpoint (Some phaseGraph) (Some sourceGraph) None None None "preparing" "partial" None
         if enforceEnvironmentSensitivity then
-            runPreparation (fun () -> GraphPipeline.EnvironmentSensitivity.validate sourceGraph |> ignore)
+            runPreparation (fun () -> GraphPipeline.Selection.withHashInputs phaseGraph sourceGraph |> GraphPipeline.EnvironmentSensitivity.validate |> ignore)
 
         Log.Debug("====[ GraphPipeline Resolve ]========================================================")
-        let graph = runPreparation (fun () -> runPhase "graph-resolve" (fun () -> GraphPipeline.Resolve.build options config sourceGraph))
+        let graph = runPreparation (fun () -> runPhase "graph-resolve" (fun () -> GraphPipeline.Resolve.build options config phaseGraph sourceGraph))
         let resolvedGraph = graph
         checkpoint (Some phaseGraph) (Some sourceGraph) (Some resolvedGraph) None None "preparing" "partial" None
 
