@@ -4,6 +4,14 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.212.1]
+
+- Start dependent tasks as soon as outputs are staged, while cache uploads and Insights reporting continue in the background.
+- Fetch required remote artifacts early and avoid repeated lookups for missing cache entries.
+- Track a target’s hash with `target.build.hash` or `target.^build.hash` without running it, and show these dependencies in the graph on demand.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.211.6...v0.212.1
+
 ## [0.212.1-next]
 
 - Start dependent tasks as soon as outputs are staged, while cache uploads and Insights reporting continue in the background.
