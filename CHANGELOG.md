@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Publish the Terrabuild v0.212.2 documentation in Stable.
+
 ## [0.212.2]
 
 - Speed up extension script parsing and execution with FScript 0.97.0.
