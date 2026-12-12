@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Speed up extension script parsing and execution with FScript 0.97.0.
+
 ## [0.212.1]
 
 - Start dependent tasks as soon as outputs are staged, while cache uploads and Insights reporting continue in the background.
