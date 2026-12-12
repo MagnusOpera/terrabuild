@@ -4,7 +4,11 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.212.0-next]
+
 - Track a target’s hash with `target.build.hash` or `target.^build.hash` without running it, and show these dependencies in the graph on demand.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.209.1-next...v0.212.0-next
 
 ## [0.211.6]
 
