@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.213.0-next]
+
 - Keep GitHub summaries within the size limit and link to encrypted target logs in Insights.
 - Publish the Terrabuild v0.212.2 documentation in Stable.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.212.1-next...v0.213.0-next
 
 ## [0.212.2]
 
