@@ -1,6 +1,7 @@
 # Build from the repository root first:
 # dotnet build terrabuild.slnx -c Release
 # Paths below are relative to this manifest.
+# Requires an authoring host with FSharp.Core 11 (FScript CLI 0.97.1 or later).
 [runtime]
 permissions = ["IO", "Threading", "Native"]
 default-externs = true

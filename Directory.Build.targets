@@ -1,6 +1,5 @@
 <Project>
   <ItemGroup>
-    <!-- Match the FSharp.Core assembly version used by FScript extension providers. -->
-    <PackageReference Update="FSharp.Core" Version="10.1.404" />
+    <PackageReference Update="FSharp.Core" Version="11.0.102" />
   </ItemGroup>
 </Project>

@@ -23,7 +23,7 @@ locals {
     }
 
     versions = {
-        dotnet_sdk: "11.0.100" # https://mcr.microsoft.com/artifact/mar/dotnet/sdk/tags
+        dotnet_sdk: "11.0.101" # https://mcr.microsoft.com/artifact/mar/dotnet/sdk/tags
         node: "22" # https://hub.docker.com/_/node/tags
         pnpm: "10.34.9" # https://pnpm.io/installation
     }
