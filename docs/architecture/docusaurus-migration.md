@@ -24,9 +24,9 @@ Terrabuild public documentation is being moved from `../terrabuild.io` into this
 
 - The working documentation from `main` is exposed as `Next`.
 - Only two editions are published: Stable at `/docs` and Next at `/docs/next`. Historical documentation versions are removed.
-- `website/stable.json` explicitly pins Stable to application tag `0.208.0`. Each production build regenerates that exact snapshot, including its extension reference.
+- `website/stable.json` pins Stable to a stable application tag. Each production build regenerates that exact snapshot, including its extension reference.
 - New application tags use `vX.Y.Z` or `vX.Y.Z-next`; historical unprefixed tags remain valid documentation sources. Changelog headings keep numeric versions.
-- To promote Stable, update the tag in `website/stable.json` and publish the website. Application releases do not automatically promote documentation or publish the website.
+- For stable releases, `make release-prepare` updates `website/stable.json` in the release commit. Preview releases preserve the pin. Push the commit and tag together with `git push origin main --follow-tags` so the website build can resolve the tag.
 - Next uses the current checkout. Its What’s New page contains Unreleased and every release section above the Stable baseline, with a comparison from that tag to the built commit.
 - `make website` previews Next only without rebuilding Stable. `make website-build` builds both editions; all generated documentation remains ignored.
 - Product documentation and generated extension documentation are published together.

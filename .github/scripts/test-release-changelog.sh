@@ -85,6 +85,7 @@ diff -u "$fixture/stars-expected.md" "$fixture/stars.md"
 cd "$fixture/repo"
 printf '/website/site-docs/whats-new.md\n' > .gitignore
 printf 'fixture\n' > website/site-docs/whats-new.md
+echo '{"tag":"0.1.0"}' > website/stable.json
 git init -q
 git config user.name 'Changelog test'
 git config user.email 'changelog@example.invalid'
@@ -144,6 +145,8 @@ diff -u "$fixture/expected-release.md" CHANGELOG.md
 [[ -z "$(git ls-files website/site-docs/whats-new.md)" ]]
 [[ -z "$(git status --porcelain)" ]]
 
+git diff --exit-code 0.1.0 "v$first_version" -- website/stable.json
+
 # A second release must not accumulate blanks around headings or bullet lists.
 awk '{ print; if ($0 == "## [Unreleased]") print "\n\n- Third change.\n\n" }' CHANGELOG.md > "$fixture/next.md"
 cat "$fixture/next.md" > CHANGELOG.md
@@ -155,6 +158,7 @@ grep -q '^- First change\.$' CHANGELOG.md
 grep -q '^- Second change\.$' CHANGELOG.md
 grep -q '^- Third change\.$' CHANGELOG.md
 git diff --exit-code
+git show "v$second_version:website/stable.json" | grep -Fxq "  \"tag\": \"v$second_version\""
 # New releases use annotated v tags while changelog headings stay numeric.
 [[ "$(git cat-file -t "refs/tags/v$first_version")" == tag ]]
 [[ "$(git cat-file -t "refs/tags/v$second_version")" == tag ]]
@@ -170,6 +174,8 @@ grep -qF "Previous tag: v$first_version" "$fixture/preview-dryrun.log"
 .github/scripts/release.sh v0.3.0 true > "$fixture/stable-dryrun.log"
 grep -qF "Previous tag: v$second_version" "$fixture/stable-dryrun.log"
 grep -qF "compare/v$second_version...v0.3.0" "$fixture/stable-dryrun.log"
+grep -qF "Would set website/stable.json to v0.3.0" "$fixture/stable-dryrun.log"
+git diff --exit-code HEAD -- website/stable.json
 # Duplicate legacy tags are also rejected before changing anything.
 git tag 0.4.0
 if .github/scripts/release.sh v0.4.0 true > "$fixture/duplicate.log" 2>&1; then

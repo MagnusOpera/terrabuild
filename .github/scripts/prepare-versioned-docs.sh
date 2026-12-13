@@ -5,7 +5,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/../.." && pwd)"
 website_dir="$repo_root/website"
 
-# Stable promotion is explicit and independent of application/website releases.
+# Stable release preparation pins the application tag to snapshot.
 tag="$(node -p 'require(process.argv[1]).tag' "$website_dir/stable.json")"
 if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
    ! git -C "$repo_root" cat-file -e "refs/tags/$tag:website" 2>/dev/null; then

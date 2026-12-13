@@ -131,7 +131,7 @@ Terrabuild uses a draft-based release flow:
 
 1. Run `make release-prepare version=vX.Y.Z` (stable) or `make release-prepare version=vX.Y.Z-next` (preview).
    - Optional preview mode: `make release-prepare version=vX.Y.Z[-next] dryrun=true`
-2. The command updates and commits `CHANGELOG.md`, generates the ignored current `What's New` documentation page, and creates a local annotated tag.
+2. The command updates and commits `CHANGELOG.md`, generates the ignored current `What's New` documentation page, and creates a local annotated tag. Stable releases also commit the new tag in `website/stable.json`. Preview releases leave Stable unchanged.
 3. Push commit and tag:
    - `git push origin main --follow-tags`
 4. Wait for CI (`on-push-tag.yml`) to create the GitHub release as draft and upload artifacts.
@@ -162,7 +162,7 @@ Rules:
 - Every push to `main` automatically deploys the website. Optional `website-*.*.*` tags can also deploy a specific commit independently of Terrabuild application versions.
 - The workflow may be run manually to publish `main` without creating a documentation version.
 - Website tags do not trigger application releases.
-- The website publishes only Stable and Next. `website/stable.json` pins Stable to an application tag; promoting Stable requires updating that file. Application releases do not automatically promote documentation.
+- The website publishes only Stable and Next. `website/stable.json` pins Stable to an application tag. Stable release preparation updates this file automatically.
 - Website builds regenerate the rolling `Next` page from current `Unreleased` entries followed by release sections above the Stable baseline, retaining a subtitle for each section and comparing Stable with the exact commit being built.
 - Production website generation happens in the workflow runner and must not commit generated changes back to `main`.
 - Local `make website` previews the current checkout and generates ignored `What's New` and extension docs. `make website-build` also generates the Stable-only version registry and snapshot. These generated outputs must not be added to Git. Historical snapshots are not retained.

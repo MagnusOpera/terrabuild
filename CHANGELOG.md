@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Automatically promote Stable documentation when preparing a stable release.
+
 ## [0.213.0]
 
 - Keep GitHub summaries within the size limit and link to encrypted target logs in Insights.

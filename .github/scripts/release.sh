@@ -189,6 +189,7 @@ if [[ "$dryrun" == "true" ]]; then
     echo "[DRY RUN] Mode: preview family aggregation."
   else
     echo "[DRY RUN] Mode: stable family aggregation."
+    echo "[DRY RUN] Would set website/stable.json to ${tag} in the release commit."
   fi
   echo "[DRY RUN] Previous tag: ${previous_tag}"
   echo "[DRY RUN] Compare link: ${compare_link}"
@@ -199,6 +200,10 @@ cp "$updated_changelog" CHANGELOG.md
 cp "$updated_whats_new" website/site-docs/whats-new.md
 
 git add CHANGELOG.md
+if [[ "$is_next" == "false" ]]; then
+  printf '{\n  "tag": "%s"\n}\n' "$tag" > website/stable.json
+  git add website/stable.json
+fi
 
 git commit -m "chore(release): ${version}"
 git tag -a "${tag}" -m "Release ${version}"
