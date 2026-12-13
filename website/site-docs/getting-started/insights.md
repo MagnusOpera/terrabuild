@@ -185,6 +185,23 @@ and remove that directory during teardown, including after failures.
 Use `--local-only` for a run that must neither report to Insights nor read or
 write the managed cache. Local caching remains enabled.
 
+## GitHub Actions summaries
+
+Use `terrabuild run build test --log` to include a summary on successful runs.
+Failed runs include one automatically. When Terrabuild reports a build to
+Insights, the summary lists targets and timings, links to the build, and links
+to logs for confirmed remote artifacts. Open a log with an Insights account
+that has access to the workspace key. The browser decrypts the log locally.
+Links remain usable while the artifact and key grant are available.
+
+Failures appear inline when space permits. For oversized failures without an
+artifact link, Terrabuild shows the end of the last operation when space allows.
+Look in the GitHub job log for the failed operation. This does not enable remote
+caching or upload additional files.
+
+Without Insights, Terrabuild keeps the full report when it fits in GitHub’s
+1 MiB step summary. Otherwise it lists targets and prioritizes failed operations.
+
 ## Next steps
 
 - [The delivery record](../insights/delivery-record.md) explains run groups, graphs, and artifacts.

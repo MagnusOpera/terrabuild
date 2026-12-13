@@ -126,6 +126,7 @@ type private Pending = { Root: WorkspaceVault.Root; Files: ConcurrentDictionary<
 
 type private Storage(origin: Uri, workspace, repository: Repository, token, keyId, identityKind, identityId, keys, initialState: WorkspaceVault.KeyState) =
     let route = WorkspaceVault.path workspace ("/repositories/" + repository.RepositoryId)
+    let published = ConcurrentDictionary<string, Manifest>()
     let accepted = ConcurrentDictionary<string, Manifest * Accepted>()
     // Only missing rows from a successful batch response are authoritative.
     let misses = ConcurrentDictionary<string, byte>()
@@ -204,6 +205,12 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
             try fetch entries
             with :? TerrabuildException -> ()
 
+    member _.LogGeneration entry production =
+        match published.TryGetValue(entry), accepted.TryGetValue(entry) with
+        | (true, manifest), _ -> Some manifest.Generation
+        | _, (true, (manifest, _)) when production = Some manifest.ProductionId -> Some manifest.Generation
+        | _ -> None
+
     interface Contracts.IStorage with
         member _.Name = "Encrypted Insights Artifact Storage"
         member _.Exists path = resolve path |> Option.isSome
@@ -268,6 +275,7 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
                         request HttpMethod.Post "/publications/finalize" body
                 if not receipt.Accepted || receipt.Digest <> Some (VaultCrypto.hash serialized) then
                     raiseInvalidArg "Insights did not accept the artifact publication."
+                published[entry] <- manifest
                 accepted.TryRemove(entry) |> ignore
                 misses.TryRemove(entry) |> ignore
             finally abort entry generation
@@ -300,8 +308,8 @@ let connect (origin: Uri) workspace (repositoryName: string) ciAuth humanSession
             let active = state.Roots |> List.tryFind (fun root -> root.Status = "active")
             let canWrite = state.CanWrite && (active |> Option.exists (fun root -> state.Grants |> List.exists (fun grant -> grant.RootId = root.RootId)))
             if state.Grants.IsEmpty then eprintfn "Insights workspace key is unavailable. Initialize the workspace or ask an administrator for access."
-            let storage = Storage(origin, workspace, repository, token, keyId, kind, principal, keys, state) :> Contracts.IStorage
-            storage, scope originName workspace repository.RepositoryId, canWrite, token, repository.RepositoryId
+            let storage = Storage(origin, workspace, repository, token, keyId, kind, principal, keys, state)
+            (storage :> Contracts.IStorage), scope originName workspace repository.RepositoryId, canWrite, token, repository.RepositoryId, storage.LogGeneration
         with _ ->
             (keys :> IDisposable).Dispose()
             reraise())

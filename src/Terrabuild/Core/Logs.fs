@@ -12,7 +12,12 @@ module Iconography =
     let task_pending = Ansi.Emojis.construction
 
 
-let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (graph: GraphDef.Graph) (summary: Runner.Summary) =
+type InsightsLinks = {
+    Build: string
+    Log: string -> string option -> string option
+}
+
+let dumpWithLinks (links: InsightsLinks option) (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (graph: GraphDef.Graph) (summary: Runner.Summary) =
 
     let stableRandomId (id: string) =
         $"{logId} {id}" |> Hash.md5 |> String.toLower
@@ -121,8 +126,14 @@ let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (gra
                 id, groupNodes, representative)
 
         let successful = summary.IsSuccess
-        let appendLines lines = IO.appendLinesFile filename lines 
-        let append line = appendLines [line]
+        let existing = if IO.File.Exists filename then IO.FileInfo(filename).Length else 0L
+        let budget = int (max 0L (1048576L - existing))
+        let bytes (value: string) = Text.Encoding.UTF8.GetByteCount value
+        let line value = value + Environment.NewLine
+        let failed (node: GraphDef.Node) =
+            match summary.Nodes[node.Id].Status with
+            | Runner.TaskStatus.Failure _ -> true
+            | _ -> false
 
         let statusEmoji (node: GraphDef.Node) =
             match summary.Nodes |> Map.tryFind node.Id with
@@ -137,7 +148,46 @@ let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (gra
                 | _, Runner.TaskStatus.Blocked _ -> Iconography.task_pending
             | _ -> Iconography.task_status
 
-        let dumpMarkdown (reportId: string, groupedNodes: GraphDef.Node list, representative: GraphDef.Node) =
+        let fenceFor (log: string) =
+            let longest =
+                Text.RegularExpressions.Regex.Matches(log, "`{3,}")
+                |> Seq.fold (fun length m -> max length m.Length) 2
+            String('`', longest + 1)
+
+        let failureTails = System.Collections.Generic.Dictionary<string, string * string>()
+        let excerpt id limit =
+            match failureTails.TryGetValue id with
+            | true, (header, path) when IO.File.Exists path ->
+                let title = line header + line "Last output only. See the GitHub job log for the failed operation."
+                let count = min 16384 (limit - bytes title - 32)
+                if count <= 0 then None
+                else
+                    use stream = IO.File.OpenRead path
+                    let buffer = Array.zeroCreate<byte> (int (min stream.Length (int64 count)))
+                    stream.Seek(-int64 buffer.Length, IO.SeekOrigin.End) |> ignore
+                    stream.ReadExactly buffer
+                    // A byte window may start inside a UTF-8 code point.
+                    let mutable start = 0
+                    while start < buffer.Length && buffer[start] &&& 0xC0uy = 0x80uy do
+                        start <- start + 1
+                    let tail = Text.Encoding.UTF8.GetString(buffer, start, buffer.Length - start)
+                    let firstBreak = tail.IndexOf('\n')
+                    let tail =
+                        if stream.Length > int64 buffer.Length && firstBreak >= 0 && firstBreak < tail.Length - 1 then
+                            tail.Substring(firstBreak + 1)
+                        else tail
+                    let fence = fenceFor tail
+                    let text = title + line fence + line tail + line fence
+                    if bytes text <= limit then Some text else None
+            | _ -> None
+
+        let detail limit (reportId: string, groupedNodes: GraphDef.Node list, representative: GraphDef.Node) =
+            let output = Text.StringBuilder()
+            let mutable remaining = limit
+            let append value =
+                let text = line value
+                remaining <- remaining - bytes text
+                if remaining >= 0 then output.Append(text) |> ignore
             let header =
                 let statusEmoji = statusEmoji representative
                 let uniqueId = stableRandomId reportId
@@ -146,35 +196,30 @@ let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (gra
                     else buildTerminalLabel reportId representative groupedNodes
                 $"## <a name=\"user-content-{uniqueId}\"></a> {statusEmoji} {label}"
 
-            let dumpLogs =
-                let cacheEntryId = GraphDef.buildCacheKey representative
-                let logSummary = cache.TryGetSummary (representative.CanReuseCache && not options.LocalOnly) cacheEntryId
-                match logSummary with
-                | Some summary ->
-                    let dumpLogs () =
-                        summary.Operations |> List.iter (fun group ->
-                            group |> List.iter (fun step ->
-                                $"### {step.MetaCommand} (exit code {step.ExitCode} - {step.EndedAt})" |> append
-                                if options.Debug then
-                                    let cmd = $"{step.Command} {step.Arguments}" |> String.trim
-                                    $"*{cmd}*" |> append
-
-                                append "```"
-                                step.Log |> IO.readTextFile |> append
-                                append "```"
-                            )
-                        )
-                    dumpLogs
-                | _ ->
-                    let dumpNoLog() = $"**No logs available**" |> append
-                    dumpNoLog
-
             header |> append
             if isBatchReport reportId then
                 groupedNodes
                 |> getBatchProjectDirs
                 |> List.iter (fun projectDir -> $"- {projectDir}" |> append)
-            dumpLogs ()
+            let entry = GraphDef.buildCacheKey representative
+            match cache.TryGetSummary (representative.CanReuseCache && not options.LocalOnly) entry with
+            | None -> append "**No logs available**"
+            | Some target ->
+                for group in target.Operations do
+                    for step in group do
+                        if failed representative then failureTails[reportId] <- header, step.Log
+                        append $"### {step.MetaCommand} (exit code {step.ExitCode} - {step.EndedAt})"
+                        if options.Debug then
+                            let cmd = $"{step.Command} {step.Arguments}" |> String.trim
+                            append $"*{cmd}*"
+                        if remaining >= 0 && IO.FileInfo(step.Log).Length <= int64 remaining then
+                            let log = IO.readTextFile step.Log
+                            let fence = fenceFor log
+                            append fence
+                            append log
+                            append fence
+                        else remaining <- -1
+            if remaining < 0 then None else Some (output.ToString())
 
         let targets = options.Targets |> String.join " "
         let message, color =
@@ -182,38 +227,30 @@ let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (gra
             else "failure", "critical"
         let targetsBadge = options.Targets |> String.join "_"
         let summaryAnchor = stableRandomId "summary"
-        $"[![{targets}](https://img.shields.io/badge/{targetsBadge}-build_{message}-{color})](#user-content-{summaryAnchor})" |> append
+        let badge = $"[![{targets}](https://img.shields.io/badge/{targetsBadge}-build_{message}-{color})](#user-content-{summaryAnchor})"
+        let heading = $"# <a name=\"user-content-{summaryAnchor}\"></a> Summary"
+        let rows =
+          reportGroups
+          |> Seq.collect (fun (id, groupedNodes, representative) ->
+              let originSummary = originSummaries[representative.Id]
+              let duration =
+                  match originSummary with
+                  | Some (_, summary) -> summary.Duration
+                  | _ -> TimeSpan.Zero
 
-        $"<details><summary>Expand for details</summary>" |> append
-
-        "" |> append
-        $"# <a name=\"user-content-{summaryAnchor}\"></a> Summary" |> append
-        "| Target | Duration |" |> append
-        "|--------|---------:|" |> append
-
-        reportGroups
-        |> Seq.collect (fun (id, groupedNodes, representative) ->
-            let originSummary = originSummaries[representative.Id]
-            let duration =
-                match originSummary with
-                | Some (_, summary) -> summary.Duration
-                | _ -> TimeSpan.Zero
-
-            if isBatchReport id then
-                let projectDirs = getBatchProjectDirs groupedNodes
-                let durations = splitDurationEvenly duration projectDirs.Length
-                Seq.zip projectDirs durations
-                |> Seq.map (fun (projectDir, projectDuration) ->
-                    let label = $"{representative.Target} {projectDir}"
-                    id, representative, label, projectDuration)
-            else
-                Seq.singleton (id, representative, $"{representative.Target} {representative.ProjectDir}", duration))
-        |> Seq.sortByDescending (fun (_, _, _, duration) -> duration)
-        |> Seq.iter (fun (id, representative, label, duration) ->
-            let statusEmoji = statusEmoji representative
-            let uniqueId = stableRandomId id
-            $"| {statusEmoji} [{label}](#user-content-{uniqueId}) | {duration.HumanizeAbbreviated()} |" |> append
-        )
+              if isBatchReport id then
+                  let projectDirs = getBatchProjectDirs groupedNodes
+                  let durations = splitDurationEvenly duration projectDirs.Length
+                  Seq.zip projectDirs durations
+                  |> Seq.map (fun (projectDir, projectDuration) ->
+                      let label = $"{representative.Target} {projectDir}"
+                      id, representative, label, projectDuration)
+              else
+                  Seq.singleton (id, representative, $"{representative.Target} {representative.ProjectDir}", duration))
+          |> Seq.sortByDescending (fun (_, _, _, duration) -> duration)
+          |> List.ofSeq
+        let totals = Text.StringBuilder()
+        let append value = totals.AppendLine(value: string) |> ignore
         let (cost, gain) =
             reportGroups
             |> List.fold (fun (cost, gain) (_, _, representative) ->
@@ -231,34 +268,95 @@ let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (gra
             let duration = summary.EndedAt - options.StartedAt
             $"| Duration | {duration.HumanizeAbbreviated()} |" |> append
 
-        "" |> append
+        let table = line "| Target | Duration |" + line "|--------|---------:|"
+        let row node label (duration: TimeSpan) =
+            line $"| {statusEmoji node} {label} | {duration.HumanizeAbbreviated()} |"
+        let anchored id label = $"[{label}](#user-content-{stableRandomId id})"
+        let details = System.Collections.Generic.Dictionary<string,string>()
+        let mutable available = budget
+        let addDetail ((id, _, _) as group) =
+            match detail available group with
+            | Some text ->
+                details[id] <- text
+                available <- available - bytes text
+                true
+            | None -> false
+        let failures, others = reportGroups |> List.partition (fun (_, _, node) -> failed node)
+        for group in failures do addDetail group |> ignore
 
-        let getNodeStatus (node: GraphDef.Node) =
-            match originSummaries |> Map.tryFind node.Id with
-            | Some _ -> statusEmoji node
-            | _ -> Iconography.task_pending
+        let fullReport () =
+            let graph = { graph with Nodes = nodes |> Seq.map (fun node -> node.Id, node) |> Map.ofSeq }
+            let origin (node: GraphDef.Node) = Some summary.Nodes[node.Id].Request
+            let mermaid = Mermaid.render (Some statusEmoji) (Some origin) graph
+            let header =
+                line badge + line "<details><summary>Expand for details</summary>" + line "" + line heading + table
+                + (rows |> List.map (fun (id,node,label,d) -> row node (anchored id label) d) |> String.concat "")
+                + totals.ToString() + line "" + line "# Build Graph" + line "```mermaid"
+                + (mermaid |> Seq.map line |> String.concat "") + line "```" + line "" + line "# Details"
+            let footer = line "" + line "</details>" + line ""
+            available <- available - bytes header - bytes footer
+            if available >= 0 && details.Count = failures.Length && List.forall addDetail others then
+                Some (header + (reportGroups |> List.map (fun (id,_,_) -> details[id]) |> String.concat "") + footer)
+            else None
 
-        let getOrigin (node: GraphDef.Node) =
-            summary.Nodes |> Map.tryFind node.Id |> Option.map (fun nodeInfo -> nodeInfo.Request)
+        let compact () =
+            let count = if rows.Length = 1 then "1 target" else $"{rows.Length} targets"
+            let intro = line $"### Build {message} · {count}" + line ""
+            let description =
+                match links with
+                | Some urls -> line $"[View build in Insights]({urls.Build})" + line ""
+                | None -> line "Report shortened to fit GitHub’s summary limit." + line ""
+            let header = intro + description + table + totals.ToString()
+            let note = line "" + line "Some targets or logs were omitted to fit GitHub’s summary limit."
+            let mutable left = budget - bytes header - bytes note - bytes Environment.NewLine
+            let mutable omitted = false
+            // Reserve target rows and artifact links before spending space on inline text.
+            let selected =
+                rows
+                |> List.sortBy (fun (_, node, _, _) -> not (failed node))
+                |> List.choose (fun (id, node, label, duration) ->
+                    let url = links |> Option.bind (fun urls ->
+                        let production = summary.Nodes[node.Id].Provenance |> Option.map _.ProductionId
+                        urls.Log (GraphDef.buildCacheKey node) production)
+                    let suffix = url |> Option.map (fun uri -> $" · [View logs]({uri})") |> Option.defaultValue ""
+                    let plain = row node (label + suffix) duration
+                    if bytes plain > left then
+                        omitted <- true
+                        None
+                    else
+                        left <- left - bytes plain
+                        Some (id, node, plain, row node (anchored id label + suffix) duration, url))
+            let output = Text.StringBuilder(header)
+            let logs = Text.StringBuilder()
+            let rendered = System.Collections.Generic.HashSet<string>()
+            for id, node, plain, linked, url in selected do
+                let extra = bytes linked - bytes plain
+                if failed node && not (rendered.Contains id) then
+                    let inlineLog =
+                        match details.TryGetValue id with
+                        | true, text when bytes text + extra <= left -> Some text
+                        | _ when url.IsNone -> excerpt id (left - extra)
+                        | _ -> None
+                    match inlineLog with
+                    | Some text ->
+                        left <- left - bytes text
+                        logs.Append(text) |> ignore
+                        rendered.Add(id) |> ignore
+                    | None when url.IsNone -> omitted <- true
+                    | None -> ()
+                if rendered.Contains id && extra <= left then
+                    left <- left - extra
+                    output.Append(linked) |> ignore
+                else
+                    output.Append(plain) |> ignore
+            if logs.Length > 0 then output.AppendLine().Append(logs) |> ignore
+            if omitted then output.Append(note) |> ignore
+            if bytes header + bytes note > budget then intro else output.ToString()
 
-        let graph = { graph with Nodes = nodes |> Seq.map (fun node -> node.Id, node) |> Map.ofSeq }
-        let mermaid = Mermaid.render (Some getNodeStatus) (Some getOrigin) graph
-        $"# Build Graph" |> append
-        "```mermaid" |> append
-        mermaid |> appendLines
-        "```" |> append
-
-        "" |> append
-        "# Details" |> append
-        reportGroups
-        |> Seq.filter (fun (_, _, representative) -> summary.Nodes |> Map.containsKey representative.Id)
-        |> Seq.iter dumpMarkdown
-        "" |> append
-
-        "</details>" |> append
-        "" |> append
-
-
+        let report =
+            (if links.IsNone then fullReport () else None)
+            |> Option.defaultWith compact
+        if bytes report <= budget then IO.File.AppendAllText(filename, report)
 
     let dumpTerminal (nodes: GraphDef.Node seq) =
         let nodes = nodes |> List.ofSeq
@@ -378,3 +476,6 @@ let dumpLogs (logId: Guid) (options: ConfigOptions.Options) (cache: ICache) (gra
 
     $"{Ansi.Emojis.eyes} Logs" |> Terminal.writeLine
     sortedNodes |> logger
+
+let dumpLogs logId options cache graph summary =
+    dumpWithLinks None logId options cache graph summary

@@ -313,6 +313,7 @@ type Client(workspaceId: string, accessToken: string, options: ConfigOptions.Opt
             resp.BuildId)
 
     member _.BuildId = buildId.Value
+    member _.StartedBuildId = if buildId.IsValueCreated then Some buildId.Value else None
 
     interface Contracts.IApiClient with
         member _.StartBuild () =

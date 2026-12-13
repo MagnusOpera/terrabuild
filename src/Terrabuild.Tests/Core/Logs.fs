@@ -456,3 +456,56 @@ let ``Renderers load operation logs before reading metadata-only entries`` (rend
         File.Exists(logFile) |> should equal (not localOnly && needsLogs)
     finally
         Directory.Delete(root, true)
+
+[<TestCase(true, true, false)>]
+[<TestCase(true, true, true)>]
+[<TestCase(true, false, true)>]
+[<TestCase(false, false, false)>]
+[<TestCase(false, false, true)>]
+let ``GitHub summaries prioritize failures and respect existing UTF8 content`` insights published oversizedFailure =
+    let root = Directory.CreateTempSubdirectory()
+    try
+        let markdown = Path.Combine(root.FullName, "summary.md")
+        let log = Path.Combine(root.FullName, "failed.log")
+        let successLog = Path.Combine(root.FullName, "success.log")
+        let prefix = String('é', 520000) + "\n"
+        File.WriteAllText(markdown, prefix)
+        File.WriteAllText(log, if oversizedFailure then String('界', 4000) + "last error" else "error XYZ123")
+        File.WriteAllText(successLog, "success output" + String('界', 4000))
+        let good = buildNode "good" "src/good" "good" "good"
+        let bad = buildNode "bad" "src/bad" "bad" "bad"
+        let cache = FakeCache(Map [
+            GraphDef.buildCacheKey good, (Origin.Local, buildTargetSummary successLog)
+            GraphDef.buildCacheKey bad, (Origin.Local, buildFailedTargetSummary log) ])
+        let graph: GraphDef.Graph =
+            { Nodes = Map [good.Id, good; bad.Id, bad]
+              RootNodes = Set [good.Id; bad.Id]
+              Batches = Map.empty
+              Phases = Map.empty }
+        let summary: Runner.Summary =
+            { Commit = "commit"
+              BranchOrTag = "main"
+              StartedAt = DateTime.UtcNow
+              EndedAt = DateTime.UtcNow
+              IsSuccess = false
+              Targets = Set ["build"]
+              Nodes = Map [good.Id, buildSummaryInfo ()
+                           bad.Id, { buildSummaryInfo () with Status = Runner.TaskStatus.Failure (DateTime.UtcNow, "failed") }] }
+        let links: Logs.InsightsLinks option =
+            if insights then Some { Build = "https://example.org/build"; Log = fun entry _ -> if published then Some $"https://example.org/{entry}" else None }
+            else None
+        Logs.dumpWithLinks links (Guid.NewGuid()) (buildOptions markdown) cache graph summary
+        let report = File.ReadAllText(markdown)
+        (FileInfo(markdown).Length <= 1048576L) |> should equal true
+        report.StartsWith(prefix) |> should equal true
+        report.Contains("src/good") |> should equal true
+        report.Contains("src/bad") |> should equal true
+        report.Contains("success output") |> should equal false
+        report.Contains("error XYZ123") |> should equal (not oversizedFailure)
+        report.Contains("[View logs](https://example.org/bad/") |> should equal published
+        report.Contains("[View logs](https://example.org/good/") |> should equal published
+        report.Contains("last error") |> should equal (oversizedFailure && not published)
+        report.Contains("GitHub job log") |> should equal (oversizedFailure && not published)
+        report.Contains("View build in Insights") |> should equal insights
+    finally
+        root.Delete(true)

@@ -59,6 +59,7 @@ type ImpactResult = {
 }
 
 type private PreparedRunTarget = {
+    ReportLinks: unit -> Logs.InsightsLinks option
     RunOptions: RunTargetOptions
     Options: ConfigOptions.Options
     Configuration: Configuration.Workspace
@@ -403,9 +404,12 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
 
         checkpoint None None None None None "preparing" "partial" None
 
-        let api, cache =
+        let noReport () = None
+        let api, cache, reportLinks =
             runPreparation (fun () ->
-                let local cacheScope = None, Cache.Cache(Storages.Factory.create (), None, ?cacheScope = cacheScope) :> Cache.ICache
+                let local cacheScope =
+                    let cache = Cache.Cache(Storages.Factory.create (), None, ?cacheScope = cacheScope)
+                    None, (cache :> Cache.ICache), noReport
                 match options.LocalOnly, config.Id with
                 | true, _ | _, None -> local None
                 | false, Some _ when String.IsNullOrWhiteSpace(options.Repository) -> local None
@@ -416,15 +420,29 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
                         let session = Insights.session origin
                         let ciAuth = if session.IsNone || preferPublisher then Auth.readAuth workspaceId else None
                         match WorkspaceArtifacts.connect origin workspaceId options.Repository ciAuth session with
-                        | Some (storage, cacheScope, canWrite, token, repositoryId) ->
+                        | Some (storage, cacheScope, canWrite, token, repositoryId, generation) ->
                             $" {Ansi.Styles.green}{Ansi.Emojis.arrow}{Ansi.Styles.reset} Connected to Insights" |> Terminal.writeLine
-                            let api =
+                            let api, reportLinks =
                                 if canWrite || runOptions.BaseCommit.IsSome then
                                     let client = Api.Client(workspaceId, token, options, repositoryId)
                                     (storage :?> Contracts.IWorkspaceStorage).BindBuild(fun () -> client.BuildId)
-                                    Some (client :> Contracts.IApiClient)
-                                else None
-                            api, Cache.Cache(storage, None, allowRemoteWrites = canWrite, cacheScope = cacheScope) :> Cache.ICache
+                                    let reportLinks () : Logs.InsightsLinks option =
+                                        client.StartedBuildId |> Option.map (fun buildId ->
+                                            let host =
+                                                if origin.Host.StartsWith("api.") || origin.Host.StartsWith("api-") then
+                                                    "insights" + origin.Host.Substring(3)
+                                                else origin.Host
+                                            let web = UriBuilder(origin, Host = host)
+                                            if origin.IsLoopback && origin.Port = 8787 then web.Port <- 5173
+                                            let workspace = $"{web.Uri}w/{Uri.EscapeDataString workspaceId}"
+                                            { Logs.InsightsLinks.Build = $"{workspace}/builds/{Uri.EscapeDataString buildId}"
+                                              Log = fun entry production ->
+                                                generation entry production
+                                                |> Option.map (fun id -> $"{workspace}/logs/{repositoryId}/{id}") })
+                                    Some (client :> Contracts.IApiClient), reportLinks
+                                else None, noReport
+                            let cache = Cache.Cache(storage, None, allowRemoteWrites = canWrite, cacheScope = cacheScope)
+                            api, (cache :> Cache.ICache), reportLinks
                         | None -> fallback ()
                     with
                     | :? TerrabuildException as ex ->
@@ -470,6 +488,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
         checkpoint (Some phaseGraph) (Some sourceGraph) (Some resolvedGraph) (Some graph) None (if options.DryRun then "success" else "ready") (if options.DryRun then "complete" else "partial") None
 
         { PreparedRunTarget.RunOptions = runOptions
+          ReportLinks = reportLinks
           Options = options
           Configuration = config
           Cache = cache
@@ -536,7 +555,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
                     tryWriteRunResultFile runOptions.RunResultFile graph summary
 
                     if log || not summary.IsSuccess then
-                        Logs.dumpLogs runId options cache graph summary
+                        Logs.dumpWithLinks (prepared.ReportLinks()) runId options cache graph summary
                 with exn ->
                     writeFinal (Some summary) "failure" "complete" (Some $"Reporting failed: {exn.Message}")
                     reraise()
