@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.213.1]
+
 - Update to .NET SDK 11.0.101, FSharp.Core 11, FScript 0.97.1, and supporting libraries.
 - Automatically promote Stable documentation when preparing a stable release.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.213.0...v0.213.1
 
 ## [0.213.0]
 
