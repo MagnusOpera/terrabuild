@@ -10,7 +10,7 @@ type ProgressStatus =
     | Running of startedAt:DateTime * spinner:string * frequency:double
 
 type ProgressItem = {
-    Id: string
+    Id: string option
     mutable Label: string
     mutable Status: ProgressStatus
 }
@@ -60,7 +60,7 @@ type ProgressRenderer() =
         let item, isUpdate =
             match items |> List.tryFindIndex (fun item -> item.Id = id) with
             | Some index ->
-                if label <> "" then failwith "Updating label for existing item is not supported"
+                if label <> "" then items[index].Label <- label
                 items[index].Status <- status
                 items[index], true
             | _ ->
@@ -87,14 +87,18 @@ type ProgressRenderer() =
 
     member _.Create (id: string) (label: string) (spinner: string) (frequency: double) =
         let status = ProgressStatus.Running (DateTime.UtcNow, spinner, frequency)
-        update id label status
+        update (Some id) label status
 
     member _.Update (id: string) (spinner: string) (frequency: double) =
         let status = ProgressStatus.Running (DateTime.UtcNow, spinner, frequency)
-        update id "" status
+        update (Some id) "" status
 
     member _.Complete (id: string) (restored: bool) (success: bool) =
         let status =
             if success then ProgressStatus.Success restored
             else ProgressStatus.Fail restored
-        update id "" status
+        update (Some id) "" status
+
+    // The aggregate row has no target ID and cannot collide with a project.
+    member _.Publications label status =
+        update None label status

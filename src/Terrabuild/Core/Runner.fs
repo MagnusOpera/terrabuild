@@ -589,6 +589,13 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             Log.Warning("{NodeId}: Insights no longer has a finalized cache artifact", node.Id)
             false
 
+    let ready id request status =
+        nodeResults[id] <- request, status
+        buildProgress.TaskCompleted id (request <> TaskRequest.Exec) status.IsSuccess
+        match status with
+        | TaskStatus.Success date -> hub.GetSignal<DateTime>(id).Set date
+        | _ -> ()
+
     let summaryNode (node: GraphDef.Node) =
         DiagnosticsTelemetry.recordTask node.Id "summary-started"
         Log.Debug("{NodeId}: downloading Node Summary", node.Id)
@@ -606,14 +613,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             | _ ->
                 raiseBugError $"Unable to download build output for {cacheEntryId} for node {node.Id}"
 
-        nodeResults[node.Id] <- (TaskRequest.Summary, status)
-
-        match status with
-        | TaskStatus.Success completionDate ->
-            hub.GetSignal<DateTime>(node.Id).Set completionDate
-            buildProgress.TaskCompleted node.Id true true
-        | _ ->
-            buildProgress.TaskCompleted node.Id true false
+        ready node.Id TaskRequest.Summary status
         DiagnosticsTelemetry.recordTask node.Id "summary-ended"
 
     // Caller owns any target locks. Batch preparation must not signal completion
@@ -640,14 +640,14 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
     let staged = Concurrent.ConcurrentDictionary<string, Cache.IEntry>()
     let publish (node: GraphDef.Node) (entry: Cache.IEntry) (summary: Cache.TargetSummary) onCompleted =
         staged[node.Id] <- entry
+        buildProgress.PublicationQueued()
         hub.SubscribeBackground $"upload {node.Id}" [] (fun () ->
             staged.TryRemove(node.Id) |> ignore
             use entry = entry
             DiagnosticsTelemetry.recordTask node.Id "upload-started"
-            buildProgress.TaskUploading node.Id
             let files = entry.Complete summary
             let finish () =
-                buildProgress.TaskCompleted node.Id false summary.IsSuccessful
+                buildProgress.PublicationCompleted()
                 DiagnosticsTelemetry.recordTask node.Id "upload-ended"
                 onCompleted()
 
@@ -670,12 +670,6 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                     finish())
             | _ -> finish())
 
-    let ready id request status =
-        nodeResults[id] <- request, status
-        match status with
-        | TaskStatus.Success date -> hub.GetSignal<DateTime>(id).Set date
-        | _ -> ()
-
     let rec restoreNode (node: GraphDef.Node) =
         let cacheEntryId = GraphDef.buildCacheKey node
         let restoredSummary =
@@ -692,14 +686,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             let status =
                 if summary.IsSuccessful then TaskStatus.Success summary.EndedAt
                 else TaskStatus.Failure (summary.EndedAt, $"Restored node {node.Id} with a build in failure state")
-            nodeResults[node.Id] <- (TaskRequest.Restore, status)
-
-            match status with
-            | TaskStatus.Success completionDate ->
-                hub.GetSignal<DateTime>(node.Id).Set completionDate
-                buildProgress.TaskCompleted node.Id true true
-            | _ ->
-                buildProgress.TaskCompleted node.Id true false
+            ready node.Id TaskRequest.Restore status
         | _ ->
             Log.Warning(
                 "{NodeId}: cached artifact {CacheEntryId} is unavailable; executing the target instead",
@@ -893,15 +880,9 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         let completeBatchFinalization () =
             if Threading.Interlocked.Decrement(&pendingFinalizations) = 0 then
                 DiagnosticsTelemetry.recordTask batchNode.Id "finalization-ended"
-                match status with
-                | TaskStatus.Success _ ->
-                    Log.Debug("{NodeId} is successful", batchNode.Id)
-                    if not flattenBatchProgress then
-                        buildProgress.TaskCompleted batchNode.Id false true
-                | _ ->
-                    Log.Debug("{NodeId} has failed", batchNode.Id)
-                    if not flattenBatchProgress then
-                        buildProgress.TaskCompleted batchNode.Id false false
+
+        if not flattenBatchProgress then
+            buildProgress.TaskCompleted batchNode.Id false successful
 
         // Every member has been snapshotted under the batch locks. Reused
         // members remain successful even when the native batch failed.
@@ -909,7 +890,6 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
             match preparedEntry with
             | None ->
                 ready nodeId TaskRequest.Restore (TaskStatus.Success restoredMembers[nodeId])
-                buildProgress.TaskCompleted nodeId true true
                 completeBatchFinalization()
             | Some (cacheEntry, summary) ->
                 publish graph.Nodes[nodeId] cacheEntry summary completeBatchFinalization

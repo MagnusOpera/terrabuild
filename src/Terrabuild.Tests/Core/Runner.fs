@@ -1130,6 +1130,16 @@ let ``run includes repository in uploaded graph hash`` () =
 
         firstHash = secondHash |> should equal false)
 
+let private captureProgress run =
+    use writer = new StringWriter()
+    let previous = Console.Out
+    try
+        Console.SetOut writer
+        let result = run ()
+        result, writer.ToString()
+    finally
+        Console.SetOut previous
+
 [<Test>]
 let ``run finalizes Insights as failed when artifact publication throws`` () =
     withTempWorkspace (fun workspace ->
@@ -1148,18 +1158,15 @@ let ``run finalizes Insights as failed when artifact publication throws`` () =
         let cache = FakeCache(workspace)
         let api = FakeApiClient(failAddArtifact = true)
 
-        let failure =
-            Assert.Throws<Runner.RunFailure>(Action(fun () ->
-            Runner.run
-                (baseOptions workspace)
-                (cache :> Cache.ICache)
-                (Some (api :> Contracts.IApiClient))
-                graph
-                graph
-            |> ignore))
-            |> Option.ofObj
-            |> Option.get
+        let failure, output =
+            captureProgress (fun () ->
+                Assert.Throws<Runner.RunFailure>(Action(fun () ->
+                    Runner.run (baseOptions workspace) cache (Some api) graph graph |> ignore))
+                |> Option.ofObj
+                |> Option.get)
 
+        output |> should haveSubstring $"{Ansi.Emojis.checkmark} {Ansi.Styles.reset} build {workspace}"
+        output |> should haveSubstring $"{Ansi.Emojis.crossmark} {Ansi.Styles.reset} Background publication (0/1)"
         failure.Summary.IsSuccess |> should equal true
         failure.Summary.Nodes[node.Id].Request |> should equal Runner.TaskRequest.Exec
         failure.Summary.Nodes[node.Id].Status.IsSuccess |> should equal true
@@ -1681,8 +1688,14 @@ let ``downstream work overlaps publication but Insights receives parents first``
             else childStaged.Set()
         let cache = FakeCache(workspace, onComplete = onComplete)
         let api = FakeApiClient()
-        let options = { baseOptions workspace with MaxConcurrency = 1 }
-        let result = Runner.run options cache (Some api) graph graph
+        let options = { baseOptions workspace with MaxConcurrency = 1; LogTypes = [Contracts.GitHubActions] }
+        let result, output = captureProgress (fun () -> Runner.run options cache (Some api) graph graph)
+        let parentDone = output.IndexOf($"{Ansi.Emojis.checkmark} {Ansi.Styles.reset} compile {workspace}")
+        let childScheduled = output.IndexOf($"test {workspace}")
+        Assert.That(parentDone, Is.GreaterThanOrEqualTo(0), output)
+        Assert.That(childScheduled, Is.GreaterThan(parentDone), output)
+        output |> should haveSubstring $"{Ansi.Emojis.checkmark} {Ansi.Styles.reset} Background publication (2/2)"
+        output |> should not' (haveSubstring $"↑ {Ansi.Styles.reset} compile")
         result.IsSuccess |> should equal true
         api.AddCalls |> List.map (fun (_,_,_,hash,_,_,_,_,_) -> hash)
         |> should equal [parent.ProjectHash; child.ProjectHash]

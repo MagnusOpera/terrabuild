@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Show target completion before dependent tasks start and report background publication separately.
+
 ## [0.213.1]
 
 - Update to .NET SDK 11.0.101, FSharp.Core 11, FScript 0.97.1, and supporting libraries.

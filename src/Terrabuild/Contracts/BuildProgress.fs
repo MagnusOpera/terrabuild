@@ -13,5 +13,6 @@ type IBuildProgress =
     abstract TaskWaitingForLock: taskId:string -> unit
     abstract TaskDownloading: taskId:string -> unit
     abstract TaskBuilding: taskId:string -> unit
-    abstract TaskUploading: taskId:string -> unit
+    abstract PublicationQueued: unit -> unit
+    abstract PublicationCompleted: unit -> unit
     abstract TaskCompleted: taskId:string -> restore:bool -> success:bool -> unit

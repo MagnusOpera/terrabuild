@@ -24,7 +24,6 @@ type TaskStatus =
     | WaitingForLock
     | Building
     | Downloading
-    | Uploading
 
 [<RequireQualifiedAccess>]
 type PrinterProtocol =
@@ -34,6 +33,8 @@ type PrinterProtocol =
     | BatchScheduled of (string*string) list
     | TaskStatusChanged of taskId:string * status:TaskStatus
     | TaskCompleted of taskId:string * restore:bool * success:bool
+    | PublicationQueued
+    | PublicationCompleted
     | Render
 
 type BuildNotification() =
@@ -53,6 +54,16 @@ type BuildNotification() =
             with _ -> ()
         } |> Async.AwaitTask |> Async.Start
 
+        let mutable queued = 0
+        let mutable completed = 0
+        let renderPublications final =
+            if queued > 0 && (final || Terminal.supportAnsi) then
+                let status =
+                    if completed = queued then Progress.ProgressStatus.Success false
+                    elif final then Progress.ProgressStatus.Fail false
+                    else Progress.ProgressStatus.Running (System.DateTime.UtcNow, spinnerUpload, frequencyUpload)
+                renderer.Publications $"Background publication ({completed}/{queued})" status
+
         // the message processing function
         let rec messageLoop () = async {
             let! msg = inbox.Receive()
@@ -62,6 +73,7 @@ type BuildNotification() =
 
             | PrinterProtocol.BuildCompleted ->
                 cts.Cancel()
+                renderPublications true
                 renderer.Refresh ()
                 buildComplete.Set() |> ignore
 
@@ -80,13 +92,22 @@ type BuildNotification() =
                     | TaskStatus.Scheduled -> spinnerScheduled, frequencyScheduled
                     | TaskStatus.WaitingForLock -> spinnerWaitingForLock, frequencyWaitingForLock
                     | TaskStatus.Downloading -> spinnerDownload, frequencyDownload
-                    | TaskStatus.Uploading -> spinnerUpload, frequencyUpload
                     | TaskStatus.Building -> spinnerBuilding, frequencyBuilding
                 renderer.Update taskId spinner frequency
                 return! messageLoop ()
 
             | PrinterProtocol.TaskCompleted (taskId, restore, success) ->
                 renderer.Complete taskId restore success
+                return! messageLoop ()
+
+            | PrinterProtocol.PublicationQueued ->
+                queued <- queued + 1
+                renderPublications false
+                return! messageLoop ()
+
+            | PrinterProtocol.PublicationCompleted ->
+                completed <- completed + 1
+                renderPublications false
                 return! messageLoop ()
 
             | PrinterProtocol.Render ->
@@ -129,9 +150,8 @@ type BuildNotification() =
             PrinterProtocol.TaskStatusChanged (taskId, TaskStatus.Building)
             |> printerAgent.Post
 
-        member _.TaskUploading (taskId:string) = 
-            PrinterProtocol.TaskStatusChanged (taskId, TaskStatus.Uploading)
-            |> printerAgent.Post
+        member _.PublicationQueued () = printerAgent.Post PrinterProtocol.PublicationQueued
+        member _.PublicationCompleted () = printerAgent.Post PrinterProtocol.PublicationCompleted
 
         member _.TaskCompleted (taskId:string) (restore: bool) (success:bool)= 
             PrinterProtocol.TaskCompleted (taskId, restore, success)
