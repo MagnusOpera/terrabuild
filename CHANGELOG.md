@@ -4,7 +4,11 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.213.2]
+
 - Show target completion before dependent tasks start and report background publication separately.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.213.1...v0.213.2
 
 ## [0.213.1]
 
