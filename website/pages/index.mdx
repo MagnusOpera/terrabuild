@@ -3,6 +3,7 @@ title: Terrabuild
 description: Desired-state configuration for build and deployment. Declare outcomes; Terrabuild coordinates your tools and environments to reach them.
 ---
 
+import InsightsPreview from '@site/src/components/InsightsPreview';
 import Link from '@docusaurus/Link';
 
 <main className="tb-home">
@@ -170,22 +171,11 @@ import Link from '@docusaurus/Link';
         </div>
         <div className="tb-home-actions">
           <Link className="button button--primary button--lg tb-home-button" to="/docs/next/insights"><span className="tb-home-button-label">Explore Insights</span><span className="tb-home-button-arrow" aria-hidden="true">→</span></Link>
-          <a className="tb-home-secondary" href="https://insights.magnusopera.io/" target="_blank" rel="noreferrer"><span>Open Insights</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.25 3.75h7v7M12 4 4 12" /></svg></a>
+          <a className="tb-home-secondary" href="https://insights.magnusopera.io/" target="_blank" rel="noreferrer"><span>Insights</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.25 3.75h7v7M12 4 4 12" /></svg></a>
         </div>
       </div>
 
-      <div className="tb-insights-window" aria-label="Synthetic Insights example for the Magnus Opera workspace">
-        <div className="tb-insights-window-bar"><span className="tb-window-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>MagnusOpera / platform</strong><span className="tb-window-live"><i></i> connected</span></div>
-        <div className="tb-insights-body">
-          <div className="tb-insights-nav" aria-hidden="true"><strong>INSIGHTS</strong><span className="is-active">Environments</span><span>Builds</span><span>Pulse</span><span>Artifacts</span></div>
-          <div className="tb-insights-content">
-            <div className="tb-insights-content-head"><div><small>ENVIRONMENT</small><strong>production</strong></div><span>Healthy</span></div>
-            <div className="tb-release-line"><span className="tb-release-marker is-current"></span><div><small>studio · forward</small><strong>Release 1842</strong><p>3 projects changed · 7 commits</p></div><time>12:44</time></div>
-            <div className="tb-release-line"><span className="tb-release-marker"></span><div><small>catalog · forward</small><strong>Release 1839</strong><p>1 project changed · 2 commits</p></div><time>09:18</time></div>
-            <div className="tb-pulse-strip"><div><small>BUILD HEALTH</small><strong>96%</strong></div><div><small>MERGE → RELEASE</small><strong>42m</strong></div><svg viewBox="0 0 180 42" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34 C18 29 21 31 36 23 S60 30 75 19 S102 17 114 11 S143 16 180 5" /></svg></div>
-          </div>
-        </div>
-      </div>
+      <InsightsPreview />
     </div>
   </section>
 

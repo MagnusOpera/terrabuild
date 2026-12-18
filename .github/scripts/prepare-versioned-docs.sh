@@ -47,8 +47,10 @@ for (const directory of ['versioned_docs', 'versioned_sidebars']) {
 }
 fs.cpSync(path.join(source, 'versioned_docs/version-stable'),
   path.join(websiteDir, 'versioned_docs/version-stable'), {recursive: true});
-fs.copyFileSync(path.join(source, 'versioned_sidebars/version-stable-sidebars.json'),
-  path.join(websiteDir, 'versioned_sidebars/version-stable-sidebars.json'));
+// Older snapshots include a second arrow beside Docusaurus's external link icon.
+const sidebarPath = 'versioned_sidebars/version-stable-sidebars.json';
+const sidebar = fs.readFileSync(path.join(source, sidebarPath), 'utf8');
+fs.writeFileSync(path.join(websiteDir, sidebarPath), sidebar.replace('"Open Insights ↗"', '"Insights"'));
 fs.writeFileSync(path.join(websiteDir, 'versions.json'), '["stable"]\n');
 NODE
 

@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Switch between Pulse and Builds screenshots on the homepage and view either at full size.
+
 ## [0.213.2]
 
 - Show target completion before dependent tasks start and report background publication separately.

@@ -235,7 +235,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'link',
-      label: 'Open Insights ↗',
+      label: 'Insights',
       href: 'https://insights.magnusopera.io',
     },
     {
