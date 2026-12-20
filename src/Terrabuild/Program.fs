@@ -204,6 +204,30 @@ let buildImpactResult (baseCommit: string) (headCommit: Contracts.Commit) (targe
       ImpactResult.Targets = targets |> Set.toList
       ImpactResult.Impacts = impacts }
 
+// Keep logical inputs separate from scheduling edges. These hashes precede
+// platform resolution and must never be treated as resolved cache keys.
+let discoveryReport (options: ConfigOptions.Options) (config: Configuration.Workspace) (graph: GraphDef.Graph) =
+    let projects =
+        config.Projects |> Map.values |> Seq.map (fun p ->
+            let files =
+                p.Files |> Seq.map (fun file ->
+                    let path = Path.GetFullPath(Path.Combine(options.Workspace, p.Directory, file))
+                    Path.GetRelativePath(options.Workspace, path).Replace('\\', '/'))
+                |> Seq.sort |> List.ofSeq
+            {| Id = p.Id; Name = p.Name; Directory = p.Directory; ProjectHash = p.Hash
+               Files = files; Dependencies = Set.toList p.Dependencies |})
+        |> List.ofSeq
+    let nodes =
+        graph.Nodes |> Map.values |> Seq.map (fun n ->
+            {| Id = n.Id; ProjectId = n.ProjectId; Target = n.Target; Phase = n.Phase
+               Dependencies = Set.toList (n.Dependencies - n.PhaseDependencies)
+               PhaseDependencies = Set.toList n.PhaseDependencies
+               HashOnly = n.HashOnly |> Map.keys |> List.ofSeq
+               Outputs = Set.toList n.Outputs; DeclaredHash = n.TargetHash |})
+        |> List.ofSeq
+    {| SchemaVersion = 1; Configuration = options.Configuration; Environment = options.Environment
+       Projects = projects; Nodes = nodes |}
+
 let writeRunResultFile (filePath: string) (graph: GraphDef.Graph) (summary: Runner.Summary) =
     match Path.GetDirectoryName(filePath) with
     | null -> ()
@@ -299,7 +323,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
 
     DiagnosticsTelemetry.reset debug
 
-    let prepareRunTarget enforceEnvironmentSensitivity preferPublisher (runOptions: RunTargetOptions) =
+    let workspaceOptions (runOptions: RunTargetOptions) =
         System.Environment.CurrentDirectory <- runOptions.Workspace
         Log.Debug("Changing current directory to {directory}", runOptions.Workspace)
         Log.Debug("ProcessorCount = {procCount}", Environment.ProcessorCount)
@@ -347,6 +371,10 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
             ConfigOptions.Options.Run = sourceControl.Run
         }
 
+        options
+
+    let prepareRunTarget enforceEnvironmentSensitivity preferPublisher runOptions =
+        let options = workspaceOptions runOptions
         let runPhase phaseName run =
             let startedOffset = DiagnosticsTelemetry.offsetMs()
             let startedAt = DateTime.UtcNow
@@ -725,6 +753,43 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
         |> Terminal.writeLine
         0
 
+    let discover (args: ParseResults<DiscoverArgs>) =
+        let output = args.GetResult(DiscoverArgs.Out) |> Path.GetFullPath
+        let workspace =
+            match args.TryGetResult(DiscoverArgs.Workspace) with
+            | Some path -> FS.fullPath path
+            | None -> currentDir() |> findWorkspace |> Option.defaultWith (fun () -> raiseInvalidArg "Can't find workspace root directory.")
+        let options = workspaceOptions {
+            Workspace = workspace
+            RunResultFile = None
+            BaseCommit = None
+            DryRun = true
+            RestoreOutputs = false
+            Debug = debug
+            Force = false
+            MaxConcurrency = max 1 (Environment.ProcessorCount / 2)
+            Retry = false
+            MaxRetries = 1
+            StartedAt = DateTime.UtcNow
+            IsLog = false
+            Targets = Set.empty
+            LocalOnly = true
+            Configuration = args.TryGetResult(DiscoverArgs.Configuration)
+            Environment = args.TryGetResult(DiscoverArgs.Environment)
+            Note = None
+            GroupId = None
+            Label = None
+            Types = None
+            Labels = None
+            Projects = None
+            Variables = args.GetResults(DiscoverArgs.Variable) |> Seq.map (fun (key, value) -> key |> String.toLower, value) |> Map
+            Engine = args.TryGetResult(DiscoverArgs.Engine)
+        }
+        let options, config = Configuration.read options
+        let graph = GraphPipeline.Node.build options config |> GraphPipeline.Phase.build
+        discoveryReport options config graph |> Json.Serialize |> IO.writeTextFile output
+        0
+
     let impact (impactArgs: ParseResults<ImpactArgs>) =
         let wsDir =
             match impactArgs.TryGetResult(ImpactArgs.Workspace) with
@@ -905,6 +970,7 @@ let private processWorkspaceCommandLine (parser: ArgumentParser<TerrabuildArgs>)
     | p when p.Contains(TerrabuildArgs.Logs) -> p.GetResult(TerrabuildArgs.Logs) |> logs
     | p when p.Contains(TerrabuildArgs.Run) -> p.GetResult(TerrabuildArgs.Run) |> run
     | p when p.Contains(TerrabuildArgs.Explain) -> p.GetResult(TerrabuildArgs.Explain) |> explain
+    | p when p.Contains(TerrabuildArgs.Discover) -> p.GetResult(TerrabuildArgs.Discover) |> discover
     | p when p.Contains(TerrabuildArgs.Impact) -> p.GetResult(TerrabuildArgs.Impact) |> impact
     | p when p.Contains(TerrabuildArgs.Serve) -> p.GetResult(TerrabuildArgs.Serve) |> serve
     | p when p.Contains(TerrabuildArgs.Console) -> p.GetResult(TerrabuildArgs.Console) |> console

@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Export projects, source files and target dependencies as JSON with `terrabuild discover` without executing targets.
 - Switch between Pulse and Builds screenshots on the homepage and view either at full size.
 
 ## [0.213.2]

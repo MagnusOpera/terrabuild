@@ -2121,3 +2121,37 @@ target plan { depends_on = [ target.build.digest ] }
 """
         assertKnownErrorContains "Expected a target reference" (fun () ->
             runPipeline (baseOptions workspace (Set.singleton "plan")) |> ignore))
+
+[<Test>]
+let ``Discovery exports unselected projects and separates fingerprint inputs from scheduled work`` () =
+    withTempWorkspace (fun workspace ->
+        // Match the canonical checkout path LibGit2 uses for ignore rules (macOS /var is a symlink).
+        use repo = new LibGit2Sharp.Repository(workspace)
+        let workspace = Path.TrimEndingDirectorySeparator(repo.Info.WorkingDirectory)
+        writeFile workspace "WORKSPACE" """
+workspace {}
+target build {}
+target plan { depends_on = [ target.^build.hash ] }
+"""
+        writeFile workspace "library/PROJECT" """
+project lib { includes = [ "**/*" ] }
+target build { @shell echo { args = "private-command" } }
+"""
+        writeFile workspace "library/source.txt" "input"
+        writeFile workspace "app/PROJECT" """
+project app { depends_on = [ project.lib ] }
+target plan { @shell echo { args = "plan" } }
+"""
+        let options, config = Configuration.read (baseOptions workspace Set.empty)
+        let graph = GraphPipeline.Node.build options config |> GraphPipeline.Phase.build
+        let report = global.Program.discoveryReport options config graph
+        let lib = report.Projects |> List.find (fun p -> p.Name = Some "lib")
+        Assert.That(lib.Files, Does.Contain("library/source.txt"))
+        let app = report.Projects |> List.find (fun p -> p.Name = Some "app")
+        app.Dependencies |> should equal [lib.Id]
+        let plan = report.Nodes |> List.find (fun n -> n.ProjectId = app.Id)
+        plan.HashOnly |> should equal [lib.Id + ":build"]
+        plan.Dependencies.IsEmpty |> should equal true
+        let json = Json.Serialize report
+        json.Contains("private-command") |> should equal false
+        json.Contains(workspace) |> should equal false)

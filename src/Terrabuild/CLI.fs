@@ -137,6 +137,25 @@ with
             | Out _ -> "Write the structured cache comparison to JSON."
 
 [<RequireQualifiedAccess>]
+type DiscoverArgs =
+    | [<ExactlyOnce; Unique>] Out of path:string
+    | [<Unique; AltCommandLine("-w")>] Workspace of path:string
+    | [<Unique; AltCommandLine("-c")>] Configuration of name:string
+    | [<Unique; AltCommandLine("-e")>] Environment of name:string
+    | [<EqualsAssignment; AltCommandLine("-v")>] Variable of variable:string * value:string
+    | [<Unique>] Engine of engine:Engine
+with
+    interface IArgParserTemplate with
+        member this.Usage =
+            match this with
+            | Out _ -> "Write the workspace graph to this JSON file."
+            | Workspace _ -> "Workspace directory."
+            | Configuration _ -> "Configuration to evaluate."
+            | Environment _ -> "Environment to evaluate."
+            | Variable _ -> "Override a workspace variable."
+            | Engine _ -> "Container engine for workspace evaluation."
+
+[<RequireQualifiedAccess>]
 type ImpactArgs =
     | [<ExactlyOnce; MainCommand; First>] Target of target:string list
     | [<ExactlyOnce; Unique>] Base of sha:string
@@ -262,6 +281,7 @@ type TerrabuildArgs =
     | [<CliPrefix(CliPrefix.None)>] Logs of ParseResults<LogsArgs>
     | [<CliPrefix(CliPrefix.None)>] Run of ParseResults<RunArgs>
     | [<CliPrefix(CliPrefix.None)>] Explain of ParseResults<ExplainArgs>
+    | [<CliPrefix(CliPrefix.None)>] Discover of ParseResults<DiscoverArgs>
     | [<CliPrefix(CliPrefix.None)>] Impact of ParseResults<ImpactArgs>
     | [<CliPrefix(CliPrefix.None)>] Compare of ParseResults<CompareArgs>
     | [<CliPrefix(CliPrefix.None)>] Serve of ParseResults<ServeArgs>
@@ -282,6 +302,7 @@ with
             | Logs _ -> "dump logs."
             | Run _ -> "Run specified targets."
             | Explain _ -> "Explain target selection and execution decisions."
+            | Discover _ -> "Export workspace projects and target dependencies as JSON."
             | Impact _ -> "Report impacted targets compared to a base commit."
             | Compare _ -> "Explain cache-key changes between two diagnostic reports."
             | Serve _ -> "Serve specified targets."

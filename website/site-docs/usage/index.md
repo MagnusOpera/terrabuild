@@ -12,6 +12,7 @@ Use the Terrabuild CLI to run targets, inspect build decisions, compare changes,
 | Start development services | [serve](./serve) | Run the `serve` target for selected projects. |
 | Read previous build logs | [logs](./logs) | Inspect stored target logs without starting another build. |
 | Understand the next run | [explain](./explain) | See selection, cache, and scheduling decisions without executing targets. |
+| Inspect the workspace | [discover](./discover) | Export projects, source files and target dependencies to JSON. |
 | Measure branch impact | [impact](./impact) | Compare the local graph with a base commit graph stored in Insights and write changed targets to JSON. |
 | Investigate cache-key changes | [compare](./compare) | Compare two saved diagnostic reports locally, including changed files, dependencies, and inputs. |
 | Create workspace configuration | [scaffold](./scaffold) | Generate starter `WORKSPACE` and `PROJECT` files. |
@@ -39,6 +40,7 @@ SUBCOMMANDS:
     run <options>         Run specified targets.
     compare <options>     Explain cache-key changes between two saved diagnostic reports.
     explain <options>     Explain target selection and execution decisions.
+    discover <options>    Export workspace projects and target dependencies as JSON.
     impact <options>      Report impacted targets compared to a base commit.
     serve <options>       Serve specified targets.
     console <options>     Launch web console.

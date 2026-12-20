@@ -130,7 +130,7 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Understand changes',
-          items: ['usage/explain', 'usage/impact', 'usage/compare'],
+          items: ['usage/explain', 'usage/discover', 'usage/impact', 'usage/compare'],
         },
         {
           type: 'category',
