@@ -4,8 +4,12 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.213.3]
+
 - Export projects, source files and target dependencies as JSON with `terrabuild discover` without executing targets.
 - Switch between Pulse and Builds screenshots on the homepage and view either at full size.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.213.2...v0.213.3
 
 ## [0.213.2]
 
