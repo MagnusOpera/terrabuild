@@ -32,27 +32,42 @@ for platform in darwin-arm64 linux-x64 linux-arm64; do
   printf fixture > "terrabuild-$EXPECTED_VERSION-$platform.zip"
 done
 `, {mode: 0o755});
-  const env = {PATH: `${bin}:${process.env.PATH}`, GITHUB_ENV: envFile, NUGET_API_KEY: 'fixture'};
+  const env = {PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: envFile, GITHUB_ENV: envFile, NUGET_API_KEY: 'fixture'};
   assert.deepEqual(prepare.on.push.tags, ['v[0-9]*.[0-9]*.[0-9]*']);
   for (const tag of ['v0.209.0', 'v0.209.1-next']) {
     fs.writeFileSync(envFile, '');
-    run(step(prepare, 'build-and-release', 'Validate release tag'), {...env, GITHUB_REF_NAME: tag});
+    run(step(prepare, 'validate-release', 'Validate release tag'), {...env, GITHUB_REF_NAME: tag});
     const version = tag.slice(1);
-    assert(fs.readFileSync(envFile, 'utf8').includes(`BUILD_VERSION=${version}\n`));
-    const suffix = fs.readFileSync(envFile, 'utf8').split('\n').find(s => s.startsWith('BUILD_VERSION_SUFFIX=')).split('=')[1];
+    assert(fs.readFileSync(envFile, 'utf8').includes(`version=${version}\n`));
+    const suffix = fs.readFileSync(envFile, 'utf8').split('\n').find(s => s.startsWith('preview=')).split('=')[1];
     assert.equal(Boolean(suffix), tag.endsWith('-next'));
   }
   for (const tag of ['0.209.0', 'v0.209.0-beta', 'v01.209.0', 'website-0.209.0']) {
-    assert.throws(() => run(step(prepare, 'build-and-release', 'Validate release tag'), {...env, GITHUB_REF_NAME: tag}));
+    assert.throws(() => run(step(prepare, 'validate-release', 'Validate release tag'), {...env, GITHUB_REF_NAME: tag}));
   }
+  const verify = prepare.jobs['verify-macos-artifact'];
+  const sign = prepare.jobs['sign-and-notarize'];
+  assert.equal(prepare.permissions.contents, 'read');
+  for (const job of [verify, sign]) {
+    assert.equal(job['runs-on'], 'virtualrunner-macos');
+    assert.equal(job.permissions, undefined);
+    assert(job.steps.some(s => s.env?.MAC_SHA256 && s.run.includes('unpack-release-mac.sh')));
+  }
+  assert.equal(verify.environment, undefined);
+  assert(!JSON.stringify(verify).includes('secrets.'));
+  assert.deepEqual(verify.needs, ['validate-release', 'package-release']);
+  assert.deepEqual(sign.needs, ['validate-release', 'package-release', 'release-ci', 'verify-macos-artifact']);
+  assert.equal(sign.environment, 'release');
+  const draft = prepare.jobs['create-draft'];
+  assert(draft.needs.includes('sign-and-notarize'));
+  assert(draft.steps.at(-1).with.draft);
+  assert(!JSON.stringify(draft).includes('mac-staging'));
+  assert(!published.jobs['sign-and-notarize']);
   // Legacy releases remain retryable; all packages and archives use numeric versions.
   for (const tag of ['0.208.0', 'v0.209.0', 'v0.209.1-next']) {
     const version = tag.replace(/^v/, '');
     const args = run(step(published, 'release-nuget', 'NuGet Release'), {...env, RELEASE_TAG: tag});
     assert(args.includes(`Terrabuild.${version}.nupkg\n`));
-    fs.writeFileSync(envFile, '');
-    run(step(published, 'sign-and-notarize', 'Resolve artifact version'), {...env, RELEASE_TAG: tag});
-    assert.equal(fs.readFileSync(envFile, 'utf8'), `BUILD_VERSION=${version}\n`);
     fs.writeFileSync(envFile, '');
     run(step(homebrew, 'update-homebrew-tap', 'Prepare formula name'), {...env, TERRABUILD_VERSION: tag});
     assert(fs.readFileSync(envFile, 'utf8').includes(`TERRABUILD_FORMULA_FILE=terrabuild${tag.endsWith('-next') ? '-next' : ''}\n`));

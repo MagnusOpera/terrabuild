@@ -132,8 +132,8 @@ Terrabuild uses a draft-based release flow:
 1. Run `make release-prepare version=vX.Y.Z` (stable) or `make release-prepare version=vX.Y.Z-next` (preview).
    - Optional preview mode: `make release-prepare version=vX.Y.Z[-next] dryrun=true`
 2. The command updates and commits `CHANGELOG.md`, generates the ignored current `What's New` documentation page, and creates a local annotated tag. Stable releases also commit the new tag in `website/stable.json`. Preview releases leave Stable unchanged.
-3. Push commit and tag:
-   - `git push origin main --follow-tags`
+3. Use the atomic push printed by the command to advance main, the release line and the exact tag together (include -next for previews):
+   - `git push --atomic origin main HEAD:refs/heads/release/vX.Y refs/tags/vX.Y.Z`
 4. Wait for CI (`on-push-tag.yml`) to create the GitHub release as draft and upload artifacts.
 5. Publish that existing draft release (do not create/publish manually before CI draft creation).
 
@@ -141,7 +141,7 @@ Rules:
 
 - Tag workflow sources draft release notes from `CHANGELOG.md` section `## [X.Y.Z]` (the tag’s leading `v` is removed).
 - Tag workflow fails if version section is missing/empty, has no bullet, or has no compare link.
-- `on-release-published.yml` consumes release artifacts from the published release, signs macOS binaries, and publishes NuGet/Homebrew.
+- `on-release-published.yml` publishes NuGet/Homebrew. Before draft creation, VirtualRunner verifies and signs the macOS binary in separate disposable VMs. Changes to the .github tree require review and a new VirtualRunner policy pin.
 - `make release-prepare` requires `vX.Y.Z` and `vX.Y.Z-next` tags; package versions and changelog headings remain `X.Y.Z` and `X.Y.Z-next`.
 - `make release-prepare` updates release metadata and generates `What's New` by aggregating same-family, same-channel release sections through the target version, with one subtitle per revision; it does not snapshot, build, or publish the website.
 - Release preparation rejects existing versions under either tag spelling and resolves comparison baselines from both historical unprefixed tags and new `v` tags. Website publication tags remain `website-X.Y.Z`.

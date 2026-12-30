@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Verify, sign and notarize the Apple silicon CLI before creating the release draft.
+
 ## [0.213.3]
 
 - Export projects, source files and target dependencies as JSON with `terrabuild discover` without executing targets.

@@ -90,7 +90,7 @@ Magnus Opera employees have write access to Magnus Opera repositories and must p
 Terrabuild uses a draft-based release flow:
 
 1. Run `make release-prepare version=vX.Y.Z` (stable) or `make release-prepare version=vX.Y.Z-next` (preview). This updates and commits `CHANGELOG.md` and generates the current documentation's ignored `What's New` page from the release notes. Stable releases also commit the new tag in `website/stable.json`. Preview releases leave Stable unchanged.
-2. Push commit and tag with `git push origin main --follow-tags`.
+2. Use the atomic push printed by the script (include the exact preview suffix when applicable). For a stable release use `git push --atomic origin main HEAD:refs/heads/release/vX.Y refs/tags/vX.Y.Z`.
 3. Wait for CI to create a draft GitHub release and upload artifacts.
 4. Publish that existing draft release.
 

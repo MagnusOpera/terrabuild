@@ -210,4 +210,4 @@ git tag -a "${tag}" -m "Release ${version}"
 
 echo "Release prepared successfully."
 echo "Next steps:"
-echo "  git push origin main --follow-tags"
+echo "  git push --atomic origin main HEAD:refs/heads/release/${tag%.*} refs/tags/${tag}"

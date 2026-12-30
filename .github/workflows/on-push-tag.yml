@@ -7,21 +7,26 @@ on:
       - 'v[0-9]*.[0-9]*.[0-9]*'
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
+
+concurrency:
+  group: prepare-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  validate-release:
     runs-on: ubuntu-latest
-
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      preview: ${{ steps.tag.outputs.preview }}
     steps:
-      - name: Info
-        run: echo 'Building ${{ github.ref }}'
-
-      - name: Cloning repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
       - name: Validate release tag
+        id: tag
         shell: bash
         run: |
           if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-next)?$ ]]; then
@@ -29,9 +34,29 @@ jobs:
             exit 1
           fi
           version="${GITHUB_REF_NAME#v}"
-          echo "BUILD_VERSION=$version" >> "$GITHUB_ENV"
-          echo "BUILD_VERSION_SUFFIX=${BASH_REMATCH[4]:-}" >> "$GITHUB_ENV"
 
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "preview=${BASH_REMATCH[4]:-}" >> "$GITHUB_OUTPUT"
+
+      - name: Check annotated tag and release line
+        run: |
+          test "$(git cat-file -t "$GITHUB_REF")" = tag
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
+          test "$(git rev-parse "refs/remotes/origin/release/${GITHUB_REF_NAME%.*}")" = "$GITHUB_SHA"
+          ./.github/scripts/extract-release-notes.sh "$GITHUB_REF_NAME" > /dev/null
+
+  package-release:
+    needs: validate-release
+    runs-on: ubuntu-latest
+    env:
+      BUILD_VERSION: ${{ needs.validate-release.outputs.version }}
+    outputs:
+      mac_sha256: ${{ steps.stage.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Setup Tools
         uses: ./.github/actions/setup-tools
         with:
@@ -50,20 +75,211 @@ jobs:
           (cd .out/windows/arm64; zip "../../terrabuild-${BUILD_VERSION}-windows-arm64.zip" ./*)
           (cd .out/linux/x64; zip "../../terrabuild-${BUILD_VERSION}-linux-x64.zip" ./*)
           (cd .out/linux/arm64; zip "../../terrabuild-${BUILD_VERSION}-linux-arm64.zip" ./*)
-          cp entitlements.plist .out/darwin/entitlements.plist
-          (cd .out/darwin; zip -r "../terrabuild-${BUILD_VERSION}-darwin-unsigned.zip" ./*)
+          (cd .out/darwin && zip -r "../terrabuild-${BUILD_VERSION}-darwin-unsigned.zip" arm64)
 
-      - name: Extract release notes from changelog
-        shell: bash
+      - name: Record unsigned archive digest
+        id: stage
+        run: echo "digest=$(sha256sum ".out/terrabuild-$BUILD_VERSION-darwin-unsigned.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-staging-${{ github.run_attempt }}
+          path: .out/*-darwin-unsigned.zip
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ github.run_attempt }}
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            .out/*-dotnet.zip
+            .out/*-windows-*.zip
+            .out/*-linux-*.zip
+            .out/*.nupkg
+
+  release-ci:
+    needs: validate-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+        with:
+          install_dotnet: "true"
+          install_node: "true"
+          install_pnpm: "true"
+          install_fscript: "false"
+      - run: make webui check-changelog-format test-release-changelog
+      - run: dotnet test terrabuild.slnx -c Release --filter 'TestCategory!=integration'
+
+  verify-macos-artifact:
+    needs: [validate-release, package-release]
+    runs-on: virtualrunner-macos
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-staging-${{ github.run_attempt }}
+      - name: Verify the build digest and unpack
+        env:
+          MAC_SHA256: ${{ needs.package-release.outputs.mac_sha256 }}
+        run: bash .github/scripts/unpack-release-mac.sh
+      - name: Smoke test the tagged ARM64 CLI
+        run: bash .github/scripts/verify-release-mac.sh
+
+  sign-and-notarize:
+    needs: [validate-release, package-release, release-ci, verify-macos-artifact]
+    runs-on: virtualrunner-macos
+    environment: release
+    timeout-minutes: 25
+    env:
+      BUILD_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-staging-${{ github.run_attempt }}
+      - name: Verify the build digest and unpack
+        env:
+          MAC_SHA256: ${{ needs.package-release.outputs.mac_sha256 }}
+        run: bash .github/scripts/unpack-release-mac.sh
+      - name: Add Cert to Keychain
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.MAC_CERT_BASE64 }}
+          p12-password: ${{ secrets.MAC_CERT_PASSWORD }}
+
+      - name: Sign Binaries
+        env:
+          MAC_DEV_TEAM_ID: ${{ secrets.MAC_DEV_TEAM_ID }}
         run: |
-          ./.github/scripts/extract-release-notes.sh "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
+          expected_identifier="io.magnusopera.terrabuild.arm64"
+          codesign \
+            --force \
+            --timestamp \
+            --options=runtime \
+            --no-strict \
+            --entitlements entitlements.plist \
+            --identifier "$expected_identifier" \
+            --sign "Developer ID Application: Magnus Opera ($MAC_DEV_TEAM_ID)" \
+            .out/darwin/arm64/terrabuild
+          codesign --verify --verbose=4 .out/darwin/arm64/terrabuild
+          actual_identifier="$(codesign -dv --verbose=4 .out/darwin/arm64/terrabuild 2>&1 | sed -n 's/^Identifier=//p')"
+          if [ "$actual_identifier" != "$expected_identifier" ]; then
+            echo "Expected codesign identifier '$expected_identifier' but found '$actual_identifier'" >&2
+            exit 1
+          fi
+          codesign -d --entitlements - --xml .out/darwin/arm64/terrabuild > "$RUNNER_TEMP/signed.plist"
+          python3 - "$RUNNER_TEMP/signed.plist" <<'PY'
+          import plistlib, sys
+          with open('entitlements.plist','rb') as original, open(sys.argv[1],'rb') as signed:
+              if plistlib.load(original) != plistlib.load(signed):
+                  raise SystemExit("Signed entitlements differ from the tagged source")
+          PY
+          (cd .out/darwin/arm64; zip ../terrabuild-${{ env.BUILD_VERSION }}-darwin-arm64.zip ./*)
 
+      - name: Notarize arm64
+        timeout-minutes: 10
+        shell: bash
+        env:
+          MAC_DEV_LOGIN: ${{ secrets.MAC_DEV_LOGIN }}
+          MAC_DEV_PASSWORD: ${{ secrets.MAC_DEV_PASSWORD }}
+          MAC_DEV_TEAM_ID: ${{ secrets.MAC_DEV_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${MAC_DEV_LOGIN:-}" || -z "${MAC_DEV_PASSWORD:-}" || -z "${MAC_DEV_TEAM_ID:-}" ]]; then
+            echo "::error::MAC_DEV_LOGIN, MAC_DEV_PASSWORD, and MAC_DEV_TEAM_ID secrets are required for notarization."
+            exit 1
+          fi
+
+          artifact_path=".out/darwin/terrabuild-${{ env.BUILD_VERSION }}-darwin-arm64.zip"
+          set +e
+          submit_output="$(xcrun notarytool submit "${artifact_path}" \
+            --apple-id "${MAC_DEV_LOGIN}" \
+            --password "${MAC_DEV_PASSWORD}" \
+            --team-id "${MAC_DEV_TEAM_ID}" \
+            --wait \
+            --output-format json 2>&1)"
+          submit_status=$?
+          set -e
+
+
+          submission_id="$(printf '%s\n' "${submit_output}" | node -e 'const fs = require("node:fs"); const input = fs.readFileSync(0, "utf8"); try { const data = JSON.parse(input); process.stdout.write(data.id || ""); } catch { process.exit(0); }')"
+          notarization_status="$(printf '%s\n' "${submit_output}" | node -e 'const fs = require("node:fs"); const input = fs.readFileSync(0, "utf8"); try { const data = JSON.parse(input); process.stdout.write(data.status || ""); } catch { process.exit(0); }')"
+
+          if [[ -n "${submission_id}" && "${notarization_status}" != "Accepted" ]]; then
+            echo "::group::Apple notarization log"
+            xcrun notarytool log \
+              --apple-id "${MAC_DEV_LOGIN}" \
+              --password "${MAC_DEV_PASSWORD}" \
+              --team-id "${MAC_DEV_TEAM_ID}" \
+              "${submission_id}" \
+              notary-log.json || true
+            if [[ -f notary-log.json ]]; then
+              cat notary-log.json
+            fi
+            echo "::endgroup::"
+          fi
+
+          if [[ "${submit_status}" -ne 0 || "${notarization_status}" != "Accepted" ]]; then
+            echo "::error::Notarization failed with status '${notarization_status:-unknown}'."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-signed-${{ github.run_attempt }}
+          path: .out/darwin/*-darwin-arm64.zip
+          include-hidden-files: true
+          if-no-files-found: error
+
+  create-draft:
+    needs: [validate-release, package-release, sign-and-notarize]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-${{ github.run_attempt }}
+          path: .out
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-signed-${{ github.run_attempt }}
+          path: .out
+      - name: Check release files and notes
+        env:
+          VERSION: ${{ needs.validate-release.outputs.version }}
+        run: |
+          for target in darwin-arm64 dotnet windows-x64 windows-arm64 linux-x64 linux-arm64; do
+            test -s ".out/terrabuild-$VERSION-$target.zip"
+          done
+          test -s ".out/Terrabuild.$VERSION.nupkg"
+          ./.github/scripts/extract-release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
       - name: GitHub Release
         uses: softprops/action-gh-release@v2.0.6
         with:
           draft: true
-          prerelease: ${{ env.BUILD_VERSION_SUFFIX != '' }}
+          prerelease: ${{ needs.validate-release.outputs.preview == '-next' }}
           body_path: ${{ runner.temp }}/release-notes.md
+          fail_on_unmatched_files: true
           files: |
-            .out/*.zip
+            .out/*-darwin-arm64.zip
+            .out/*-dotnet.zip
+            .out/*-windows-*.zip
+            .out/*-linux-*.zip
             .out/*.nupkg
