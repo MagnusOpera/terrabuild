@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Keep Docker connected to the CI proxy when cache tests use a fresh home directory.
+
 ## [0.214.0]
 
 - Report missing Git repositories consistently in GitHub Actions and local builds.

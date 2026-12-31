@@ -26,4 +26,6 @@ if [[ $1 == docker ]]; then
   socat TCP4-LISTEN:3128,bind="$gateway",reuseaddr,fork TCP4:127.0.0.1:3128 </dev/null >"$RUNNER_TEMP/docker-proxy.log" 2>&1 &
   mkdir -p "$HOME/.docker"
   jq -n --arg url "http://$gateway:3128" '{proxies:{default:{httpsProxy:$url,httpProxy:$url,noProxy:"localhost,127.0.0.1"}}}' > "$HOME/.docker/config.json"
+  # Cache integration tests change HOME to simulate a clean machine.
+  printf 'DOCKER_CONFIG=%s/.docker\n' "$HOME" >> "$GITHUB_ENV"
 fi
