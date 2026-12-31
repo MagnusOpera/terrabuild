@@ -4,10 +4,9 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
-- Report missing Git repositories consistently in GitHub Actions and local builds.
-
 ## [0.214.0]
 
+- Report missing Git repositories consistently in GitHub Actions and local builds.
 - Reuse encrypted Insights downloads on compatible CI workers while keeping local files private to each job.
 - Run CI, website deployment and release jobs in disposable VirtualRunner VMs.
 - Verify, sign and notarize the Apple silicon CLI before creating the release draft.
