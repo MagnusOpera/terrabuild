@@ -37,6 +37,7 @@
     <Compile Include="Core/AccountIdentity.fs" />
     <Compile Include="Core/Insights.fs" />
     <Compile Include="Core/WorkspaceVault.fs" />
+    <Compile Include="Core/WorkerCache.fs" />
     <Compile Include="Core/WorkspaceArtifacts.fs" />
     <Compile Include="Core/Scaffold.fs" />
     <Compile Include="Core/Configuration.fs" />

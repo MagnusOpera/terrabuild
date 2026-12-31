@@ -46,6 +46,14 @@ follow changes through environments, generate release notes, and study delivery
 and engineering trends alongside GitHub activity. Terrabuild remains fully
 usable with its local cache when Insights is not connected.
 
+On compatible VirtualRunner workers, Terrabuild automatically reuses
+encrypted Insights files across disposable VMs. The worker sets
+`TERRABUILD_WORKER_CACHE` to a VM-private endpoint. Leave it unset or
+empty to download directly from Insights. A hit still requires an authorized
+Insights manifest. Terrabuild verifies the signed size and digest before
+decrypting. Cache misses and service errors fall back to Insights. The
+worker receives encrypted files only, and `--local-only` skips this service.
+
 # Learn more
 - [Documentation](https://terrabuild.io/docs/?utm_campaign=magnusopera-terrabuild-github-repo&utm_source=github.com&utm_medium=docs)
 - [Why Terrabuild](https://terrabuild.io/docs/next/getting-started/why-terrabuild/?utm_campaign=magnusopera-terrabuild-github-repo&utm_source=github.com&utm_medium=positioning)

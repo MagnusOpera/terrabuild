@@ -99,28 +99,33 @@ let private withPrivateDirectory action =
 
 let private download location (file: FileRecord) useCiphertext =
     withPrivateDirectory (fun directory ->
-        use message = new HttpRequestMessage(HttpMethod.Get, getUri location)
-        use response =
-            try transferClient.Send(message, HttpCompletionOption.ResponseHeadersRead)
-            with
-            | :? HttpRequestException -> raiseExternalError "Could not download an encrypted artifact."
-            | :? OperationCanceledException -> raiseExternalError "Encrypted artifact download timed out."
-        if not response.IsSuccessStatusCode then
-            raiseExternalError $"Encrypted artifact download failed ({int response.StatusCode})."
-        let ciphertext = Path.Combine(directory, "archive")
-        do
-            use source = response.Content.ReadAsStream()
-            use destination = File.Open(ciphertext, FileMode.CreateNew)
-            let buffer = Array.zeroCreate<byte> 8192
-            let mutable count = source.Read(buffer)
-            let mutable size = 0L
-            while count > 0 do
-                size <- size + int64 count
-                if size > file.Size then raiseInvalidArg "Artifact exceeds its signed size."
-                destination.Write(buffer, 0, count)
-                count <- source.Read(buffer)
-            if size <> file.Size then raiseInvalidArg "Artifact does not match its signed size."
-        useCiphertext ciphertext)
+        let cached = Path.Combine(directory, "cached")
+        if WorkerCache.tryRead file.Sha256 file.Size cached then useCiphertext cached
+        else
+            use message = new HttpRequestMessage(HttpMethod.Get, getUri location)
+            use response =
+                try transferClient.Send(message, HttpCompletionOption.ResponseHeadersRead)
+                with
+                | :? HttpRequestException -> raiseExternalError "Could not download an encrypted artifact."
+                | :? OperationCanceledException -> raiseExternalError "Encrypted artifact download timed out."
+            if not response.IsSuccessStatusCode then
+                raiseExternalError $"Encrypted artifact download failed ({int response.StatusCode})."
+            let ciphertext = Path.Combine(directory, "archive")
+            do
+                use source = response.Content.ReadAsStream()
+                use destination = File.Open(ciphertext, FileMode.CreateNew)
+                let buffer = Array.zeroCreate<byte> 8192
+                let mutable count = source.Read(buffer)
+                let mutable size = 0L
+                while count > 0 do
+                    size <- size + int64 count
+                    if size > file.Size then raiseInvalidArg "Artifact exceeds its signed size."
+                    destination.Write(buffer, 0, count)
+                    count <- source.Read(buffer)
+                if size <> file.Size then raiseInvalidArg "Artifact does not match its signed size."
+            let result = useCiphertext ciphertext
+            WorkerCache.populate file.Sha256 ciphertext
+            result)
 
 type private Pending = { Root: WorkspaceVault.Root; Files: ConcurrentDictionary<string, string * FileRecord> }
 
@@ -275,6 +280,7 @@ type private Storage(origin: Uri, workspace, repository: Repository, token, keyI
                         request HttpMethod.Post "/publications/finalize" body
                 if not receipt.Accepted || receipt.Digest <> Some (VaultCrypto.hash serialized) then
                     raiseInvalidArg "Insights did not accept the artifact publication."
+                for filename, file in transaction.Files.Values do WorkerCache.populate file.Sha256 filename
                 published[entry] <- manifest
                 accepted.TryRemove(entry) |> ignore
                 misses.TryRemove(entry) |> ignore
