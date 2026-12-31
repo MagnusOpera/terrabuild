@@ -3,8 +3,8 @@ open Errors
 open Environment
 
 let create (): Contracts.ISourceControl =
-    if GitHub.Detect() then GitHub()
-    else
-        let workspace = currentDir()
-        if workspace |> Git.isRepository then Local()
-        else raiseInvalidArg $"Current workspace '{workspace}' is not a git repository"
+    let workspace = currentDir()
+    if not (Git.isRepository workspace) then
+        raiseInvalidArg $"Current workspace '{workspace}' is not a git repository"
+    elif GitHub.Detect() then GitHub()
+    else Local()

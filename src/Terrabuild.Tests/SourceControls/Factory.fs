@@ -16,13 +16,17 @@ let private withTempDirectory action =
         if Directory.Exists(root) then
             Directory.Delete(root, true)
 
-[<Test>]
-let ``factory rejects workspace outside git repository`` () =
+[<TestCase(false)>]
+[<TestCase(true)>]
+[<NonParallelizable>]
+let ``factory rejects workspace outside git repository`` (github: bool) =
     withTempDirectory (fun root ->
         let previousDir = Environment.CurrentDirectory
+        let previousAction = Environment.GetEnvironmentVariable("GITHUB_ACTION")
         Environment.CurrentDirectory <- root
 
         try
+            Environment.SetEnvironmentVariable("GITHUB_ACTION", if github then ("run" : string | null) else null)
             try
                 SourceControls.Factory.create() |> ignore
                 Assert.Fail("Expected TerrabuildException")
@@ -30,4 +34,5 @@ let ``factory rejects workspace outside git repository`` () =
             | :? TerrabuildException as ex ->
                 ex.Message |> should equal $"Current workspace '{Environment.CurrentDirectory}' is not a git repository"
         finally
+            Environment.SetEnvironmentVariable("GITHUB_ACTION", previousAction)
             Environment.CurrentDirectory <- previousDir)
