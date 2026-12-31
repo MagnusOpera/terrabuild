@@ -17,14 +17,18 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
 
     steps:
       - name: Info
-        run: echo 'Building ${{ github.ref }}'
+        run: echo "Building $GITHUB_REF"
 
       - name: Cloning repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Linux VM
+        run: bash .github/scripts/setup-linux.sh docker
 
       - name: Verify changelog formatting
         run: make check-changelog-format test-release-changelog

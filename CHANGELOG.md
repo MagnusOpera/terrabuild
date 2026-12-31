@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Run CI, website deployment and release jobs in disposable VirtualRunner VMs.
 - Verify, sign and notarize the Apple silicon CLI before creating the release draft.
 
 ## [0.213.3]

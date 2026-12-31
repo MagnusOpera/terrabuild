@@ -15,11 +15,15 @@ on:
 jobs:
 
   regression-test:
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
 
     steps:
       - name: Cloning repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Linux VM
+        run: bash .github/scripts/setup-linux.sh docker
 
       - name: Setup Tools
         uses: ./.github/actions/setup-tools
@@ -32,7 +36,7 @@ jobs:
 
       - name: Info
         run: |
-          echo 'Regression tests for ${{ github.ref }}'
+          echo "Regression tests for $GITHUB_REF"
           terrabuild version
 
       - name: Self Integration Tests

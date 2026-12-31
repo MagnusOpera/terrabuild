@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate-release:
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
     outputs:
       version: ${{ steps.tag.outputs.version }}
       preview: ${{ steps.tag.outputs.preview }}
@@ -47,7 +47,7 @@ jobs:
 
   package-release:
     needs: validate-release
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
     env:
       BUILD_VERSION: ${{ needs.validate-release.outputs.version }}
     outputs:
@@ -57,6 +57,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - run: bash .github/scripts/setup-linux.sh build
       - name: Setup Tools
         uses: ./.github/actions/setup-tools
         with:
@@ -100,12 +101,13 @@ jobs:
 
   release-ci:
     needs: validate-release
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - run: bash .github/scripts/setup-linux.sh build
       - uses: ./.github/actions/setup-tools
         with:
           install_dotnet: "true"
@@ -245,7 +247,7 @@ jobs:
 
   create-draft:
     needs: [validate-release, package-release, sign-and-notarize]
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
     permissions:
       contents: write
     steps:

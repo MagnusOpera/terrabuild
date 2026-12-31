@@ -87,6 +87,14 @@ Magnus Opera employees have write access to Magnus Opera repositories and must p
 
 ## Release process
 
+All workflows run on VirtualRunner. Use `virtualrunner-linux` for Linux jobs.
+The ARM64 smoke test and signing run separately on `virtualrunner-macos`.
+The dispatcher checks the reviewed `.github` tree for every workflow.
+When changing workflows, actions, or release scripts, review and update the
+pin in VirtualRunner before pushing. Version tags must point to the tip of
+the corresponding release line. Publishing and website deployment require
+the configured release owner.
+
 Terrabuild uses a draft-based release flow:
 
 1. Run `make release-prepare version=vX.Y.Z` (stable) or `make release-prepare version=vX.Y.Z-next` (preview). This updates and commits `CHANGELOG.md` and generates the current documentation's ignored `What's New` page from the release notes. Stable releases also commit the new tag in `website/stable.json`. Preview releases leave Stable unchanged.

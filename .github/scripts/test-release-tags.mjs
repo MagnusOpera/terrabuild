@@ -45,6 +45,13 @@ done
   for (const tag of ['0.209.0', 'v0.209.0-beta', 'v01.209.0', 'website-0.209.0']) {
     assert.throws(() => run(step(prepare, 'validate-release', 'Validate release tag'), {...env, GITHUB_REF_NAME: tag}));
   }
+  for (const file of fs.readdirSync(path.join(root, '.github/workflows')).filter(name => name.endsWith('.yml'))) {
+    for (const [name, job] of Object.entries(workflow(file.slice(0, -4)).jobs)) {
+      if (job.uses) continue;
+      const mac = file === 'on-push-tag.yml' && ['verify-macos-artifact', 'sign-and-notarize'].includes(name);
+      assert.equal(job['runs-on'], mac ? 'virtualrunner-macos' : 'virtualrunner-linux', file + ' / ' + name);
+    }
+  }
   const verify = prepare.jobs['verify-macos-artifact'];
   const sign = prepare.jobs['sign-and-notarize'];
   assert.equal(prepare.permissions.contents, 'read');

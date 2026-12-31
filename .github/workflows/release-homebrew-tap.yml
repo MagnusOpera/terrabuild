@@ -45,13 +45,15 @@ env:
 jobs:
   update-homebrew-tap:
     name: Update Homebrew Tap
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
           path: terrabuild
+          persist-credentials: false
+      - run: bash terrabuild/.github/scripts/setup-linux.sh tap
 
       - name: Prepare formula name
         run: |

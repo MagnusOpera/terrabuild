@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   deploy-website:
-    runs-on: ubuntu-latest
+    runs-on: virtualrunner-linux
     steps:
       - name: Checkout website source
         uses: actions/checkout@v4
@@ -27,12 +27,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - run: bash .github/scripts/setup-linux.sh build
       - name: Setup Tools
         uses: ./.github/actions/setup-tools
         with:
           install_dotnet: "true"
           dotnet_version: |
-            10.0.x
+            10.0.405
             11.0.101
           install_node: "true"
           install_pnpm: "true"

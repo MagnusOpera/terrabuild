@@ -71,9 +71,10 @@ runs:
   steps:
     - name: Setup .NET
       if: ${{ inputs.install_dotnet == 'true' }}
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ inputs.dotnet_version }}
+      shell: bash
+      env:
+        SDK_VERSIONS: ${{ inputs.dotnet_version }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-dotnet-linux.sh"
 
     - name: Setup pnpm
       if: ${{ inputs.install_pnpm == 'true' }}
