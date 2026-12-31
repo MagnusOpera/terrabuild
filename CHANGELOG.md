@@ -4,9 +4,13 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+## [0.214.0]
+
 - Reuse encrypted Insights downloads on compatible CI workers while keeping local files private to each job.
 - Run CI, website deployment and release jobs in disposable VirtualRunner VMs.
 - Verify, sign and notarize the Apple silicon CLI before creating the release draft.
+
+**Full Changelog**: https://github.com/magnusopera/terrabuild/compare/v0.213.3...v0.214.0
 
 ## [0.213.3]
 
