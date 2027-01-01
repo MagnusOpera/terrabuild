@@ -1,0 +1,7 @@
+namespace hello
+
+pub fn main() {}
+
+test "hello" {
+    assert true
+}

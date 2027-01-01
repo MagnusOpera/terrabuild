@@ -1,0 +1,13 @@
+workspace { }
+
+extension @blood {
+    image = "terrabuild-blood:0.0.30"
+}
+
+target install { }
+target build {
+    depends_on = [ target.install target.^build ]
+}
+target test {
+    depends_on = [ target.build ]
+}

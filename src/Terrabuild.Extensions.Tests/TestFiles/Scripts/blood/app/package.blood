@@ -1,0 +1,11 @@
+Package {
+  // Dep { name: "ignored" }
+  deps: [
+    Dep { name: "shared", source: .Path { path: "../shared" } }
+    Dep { name: "regex", source: .Blood }
+    Dep { source: .Git { url: "https://example.org/repo", tag: "v1" }, name: "external" }
+  ]
+  name: "app"
+  entry: "app.main"
+  test_deps: [Dep { name: "test_support" }]
+}

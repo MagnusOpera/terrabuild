@@ -4,6 +4,8 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Fix generated workspaces that failed to load due to an obsolete cache setting.
+- Discover, build, check and test Blood packages with the built-in `@blood` extension.
 - Keep Docker connected to the CI proxy when cache tests use a fresh home directory.
 
 ## [0.214.0]

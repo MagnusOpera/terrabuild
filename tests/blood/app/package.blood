@@ -1,0 +1,5 @@
+Package {
+    name: "app"
+    entry: "app.main"
+    deps: [Dep { name: "shared", source: .Path { path: "../shared" } }]
+}

@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="Scripts/Helpers.fs" />
+    <Compile Include="Scripts/Blood.fs" />
     <Compile Include="Scripts/Cargo.fs" />
     <Compile Include="Scripts/Docker.fs" />
     <Compile Include="Scripts/Dotnet.fs" />

@@ -1,0 +1,138 @@
+/// <summary>Build, check and test Blood packages with the Blood CLI. Use one PROJECT per package.blood and pin the compiler version in the Blood manifest or container image.</summary>
+import "_helpers.fss" as Helpers
+
+// Keep quoted strings intact so URLs and comments cannot introduce dependencies.
+let tokens content =
+  let rec scan remaining acc =
+    match Regex.matchGroups "(?s)^\\s*(//[^\\n]*|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\])*\"|[A-Za-z_][A-Za-z_0-9]*|\\S)(.*)$" remaining with
+    | Some [token; rest] ->
+        match Regex.matchGroups "^/" token with
+        | Some _ -> scan rest acc
+        | _ -> scan rest (token :: acc)
+    | _ -> List.rev acc
+  scan content []
+
+let identifier value =
+  match Regex.matchGroups "^\"([A-Za-z_][A-Za-z0-9_.-]*)\"$" value with
+  | Some [name] -> name
+  | _ -> raise $"@blood expected a quoted package name or entry, got {value}"
+
+// Read only fields directly inside the current record, skipping nested records.
+let rec fields depth remaining name entry local deps =
+  match remaining with
+  | "}" :: rest ->
+      if depth = 0 then (name, entry, local, deps, rest)
+      else fields (depth - 1) rest name entry local deps
+  | "{" :: rest -> fields (depth + 1) rest name entry local deps
+  | "Dep" :: "{" :: rest ->
+      let (dep, _, is_local, _, tail) = fields 0 rest None None true []
+      let next =
+        match dep with
+        | Some id -> if is_local then id :: deps else deps
+        | _ -> raise "@blood requires a name in each Dep record"
+      fields depth tail name entry local next
+  | "name" :: ":" :: value :: rest ->
+      if depth = 0 then fields depth rest (Some (identifier value)) entry local deps
+      else fields depth rest name entry local deps
+  | "entry" :: ":" :: value :: rest ->
+      if depth = 0 then fields depth rest name (Some (identifier value)) local deps
+      else fields depth rest name entry local deps
+  | "source" :: ":" :: "." :: kind :: rest ->
+      if depth = 0 then fields depth rest name entry (kind = "Path") deps
+      else fields depth rest name entry local deps
+  | _ :: rest -> fields depth rest name entry local deps
+  | [] -> raise "@blood expected a closing brace in package.blood"
+
+let load_package directory =
+  let file = Fs.combinePath directory "package.blood"
+  let content = Fs.readText file |> Option.defaultWith (fun () -> raise $"@blood requires a package.blood file in '{directory}'")
+  match tokens content with
+  | "Package" :: "{" :: rest ->
+      let (name, entry, _, deps, _) = fields 0 rest None None true []
+      let id = name |> Option.defaultWith (fun () -> raise $"@blood requires a package name in '{file}'")
+      (id, entry, List.distinct deps)
+  | _ -> raise $"@blood expected a Package record in '{file}'"
+
+let operation arguments =
+  { Command = "blood"
+    Arguments = arguments
+    ErrorLevel = 0 }
+
+let result operations =
+  { PlatformSensitivity = Some Sensitive
+    PreserveProvenance = Broken
+    Batchable = false
+    Operations = operations }
+
+let run command args =
+  result [operation (command |> Helpers.append_part (Helpers.with_args args))]
+
+/// <summary>Uses the package name and local dependencies from package.blood, including test dependencies. Include shared workspace.blood and package.lock files in project inputs for workspace members.</summary>
+/// <param name="outputs" example="[ &quot;bin/&quot; ]"></param>
+[<export([Default])>]
+let defaults (context: Protocol.ExtensionContext) =
+  let (id, _, deps) = load_package context.Directory
+  { Id = Some id
+    DependencyResolution = Some Scope
+    Outputs = ["bin/"]
+    Dependencies = deps }
+
+/// <summary>Forwards other commands to Blood without caching.</summary>
+/// <platform-sensitivity>Sensitive</platform-sensitivity>
+/// <param name="args" default="" example="&quot;--fix&quot;">Extra command arguments.</param>
+[<export([Dispatch; Cache Never])>]
+let dispatch (context: Protocol.ActionContext) (args: string option) =
+  run context.Command args
+
+let lock_exists directory =
+  let rec search current =
+    if Fs.exists (Fs.combinePath current "workspace.blood") then
+      Fs.exists (Fs.combinePath current "package.lock")
+    else
+      if Fs.exists (Fs.combinePath current "WORKSPACE") then false
+      else
+        match Fs.parentDirectory current with
+        | Some parent -> search parent
+        // A top-level relative project path has no parent component.
+        | _ -> Fs.exists "workspace.blood" && Fs.exists "package.lock"
+  Fs.exists (Fs.combinePath directory "package.lock") || search directory
+
+/// <summary>Fetches locked dependencies when a package or workspace lockfile exists.</summary>
+/// <platform-sensitivity>Sensitive</platform-sensitivity>
+/// <param name="args" default="" example="&quot;--offline&quot;">Extra fetch arguments.</param>
+[<export([Cache Local; Idempotent])>]
+let install (context: Protocol.ActionContext) (args: string option) =
+  if lock_exists context.Directory then run "pkg fetch" args
+  else result []
+
+/// <summary>Checks types and ownership in the current package.</summary>
+/// <platform-sensitivity>Sensitive</platform-sensitivity>
+/// <param name="args" default="" example="&quot;--frozen&quot;">Extra check arguments.</param>
+[<export([Cache Remote; Idempotent])>]
+let check (context: Protocol.ActionContext) (args: string option) =
+  run "check ." args
+
+/// <summary>Builds the selected program or checks a library without an entry point.</summary>
+/// <param name="entry" default="" example="&quot;app.main&quot;">Program entry, defaulting to the package entry.</param>
+/// <param name="output" default="" example="&quot;bin/app&quot;">Executable path, defaulting to bin/ followed by the package name. Declare outputs outside bin/ in PROJECT.</param>
+/// <platform-sensitivity>Sensitive</platform-sensitivity>
+/// <param name="args" default="" example="&quot;--release&quot;">Extra build or check arguments.</param>
+[<export([Cache Remote; Idempotent])>]
+let build (context: Protocol.ActionContext) (entry: string option) (output: string option) (args: string option) =
+  let (id, default_entry, _) = load_package context.Directory
+  let selected =
+    match entry with
+    | Some value -> Some value
+    | _ -> default_entry
+  match selected with
+  | Some program ->
+      let path = output |> Option.defaultValue ($"bin/{id}")
+      run $"build \"{program}\" -o \"{path}\"" args
+  | _ -> run "check ." args
+
+/// <summary>Runs Blood tests targeting the current directory. Blood can also select tests that depend on the target.</summary>
+/// <platform-sensitivity>Sensitive</platform-sensitivity>
+/// <param name="args" default="" example="&quot;--release&quot;">Extra test arguments.</param>
+[<export([Cache Remote; Idempotent])>]
+let test (context: Protocol.ActionContext) (args: string option) =
+  run "test ." args

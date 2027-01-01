@@ -1,0 +1,16 @@
+project {
+    includes = [ "../workspace.blood" "../package.lock" ]
+    @blood { }
+}
+
+target install {
+    @blood install { }
+}
+
+target build {
+    @blood build { }
+}
+
+target test {
+    @blood test { }
+}

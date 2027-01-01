@@ -1,0 +1,9 @@
+namespace app
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(shared.greet())?
+}
+
+test "uses shared library" {
+    assert shared.greet() == "hello from Blood\n"
+}

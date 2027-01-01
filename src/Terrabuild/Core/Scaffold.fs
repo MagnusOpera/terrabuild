@@ -16,6 +16,7 @@ type ExtensionType =
     | Terraform
     | Cargo
     | Go
+    | Blood
 
 // [<RequireQualifiedAccess>]
 type Goal =
@@ -45,7 +46,7 @@ type Extension = {
 let targetConfigs =
     Map [
         Install, ([], [])
-        Build, ([ "cache = \"local\"" ], [ "target.install"; "target.^build" ])
+        Build, ([], [ "target.install"; "target.^build" ])
         Test, ([], [ "target.install" ])
         Publish, ([], [ "target.build" ])
         Plan, ([ "build = terrabuild.retry" ], [ "target.install"; "target.^plan"; "target.publish" ])
@@ -68,6 +69,7 @@ let extMarkers = [
     Terraform, ".terraform.lock.hcl"
     Cargo, "Cargo.toml"
     Go, "go.mod"
+    Blood, "package.blood"
 ]
 
 
@@ -109,6 +111,12 @@ let extConfigs =
         Cargo, { Image = None // Some "rust:1.79.0"
                  Defaults = Map [ "profile", "local.configuration" ]
                  Actions = Map [ Build, [ "build" ] ] }
+
+        Blood, { Image = None
+                 Defaults = Map.empty
+                 Actions = Map [ Install, [ "install" ]
+                                 Build, [ "build" ]
+                                 Test, [ "test" ] ] }
 
         Go, { Image = None // Some "golang:1.26.5-bookworm"
               Defaults = Map.empty
@@ -191,7 +199,17 @@ let genWorkspace (extensions: ExtensionType set) =
 
 
 
-let genProject (project: Project) =
+let private bloodWorkspaceInputs workspaceDir projectDir =
+    let root = Path.GetFullPath workspaceDir
+    let rec find dir =
+        if File.Exists(Path.Combine(dir, "workspace.blood")) then
+            [ "workspace.blood"; "package.lock" ]
+            |> List.map (fun file -> Path.GetRelativePath(projectDir, Path.Combine(dir, file)).Replace('\\', '/'))
+        elif dir = root then []
+        else FS.parentDirectory dir |> Option.map find |> Option.defaultValue []
+    find (Path.GetFullPath projectDir)
+
+let genProject workspaceDir (project: Project) =
     let extensions = project.Type :: project.Others
 
     seq {
@@ -202,6 +220,10 @@ let genProject (project: Project) =
             yield $"# WARNING: other project types detected: {exts}"
         | _ -> ()
         yield $"project {{"
+        if project.Type = Blood then
+            match bloodWorkspaceInputs workspaceDir project.Directory with
+            | [ manifest; lockFile ] -> yield $"  includes = [ \"{manifest}\" \"{lockFile}\" ]"
+            | _ -> ()
         yield $"  @{project.Type |> toExtension} {{ }}"
         yield "}"
 
@@ -254,7 +276,7 @@ let scaffold workspaceDir force =
     |> Seq.iter (fun project ->
         printfn $" {Ansi.Styles.green}{Ansi.Emojis.checkmark}{Ansi.Styles.reset} PROJECT {project.Directory}"
         let projectFile = FS.combinePath project.Directory "PROJECT"
-        let projectContent = project |> genProject
+        let projectContent = project |> genProject workspaceDir
         File.WriteAllLines(projectFile, projectContent)
     )
 

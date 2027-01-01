@@ -228,6 +228,12 @@ smoke-test-cluster-layers:
 smoke-test-multirefs:
 	$(call run_integration_test, tests/multirefs, run build --force --debug --parallel 2 --log --engine docker --local-only)
 
+smoke-test-blood:
+	docker build -t terrabuild-blood:0.0.30 - < tests/blood/Dockerfile
+	cd tests/blood && $(terrabuild) run build test --force --engine docker --local-only --log --debug
+	jq -e 'any(.nodes[]; .id == "@blood#app:build" and (.dependencies | index("@blood#shared:build") != null)) and any(.nodes[]; .id == "@blood#app:install" and (.resolvedOperations | length == 1))' tests/blood/terrabuild-debug.json
+	docker run --rm -v "$(PWD)/tests/blood/app/bin:/bin-out:ro" terrabuild-blood:0.0.30 /bin-out/app
+
 smoke-test-simple:
 	$(call run_integration_test, tests/simple, run build test --force --debug --parallel 2 --log --engine docker --local-only)
 

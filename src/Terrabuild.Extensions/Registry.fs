@@ -8,6 +8,7 @@ module ScriptRegistry =
 
     let BuiltInScriptFiles =
         Map [
+            "@blood", "Scripts/blood.fss"
             "@cargo", "Scripts/cargo.fss"
             "@docker", "Scripts/docker.fss"
             "@dotnet", "Scripts/dotnet.fss"
