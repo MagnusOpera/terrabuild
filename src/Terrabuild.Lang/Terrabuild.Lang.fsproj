@@ -2,8 +2,6 @@
 
   <PropertyGroup>
     <Nullable>disable</Nullable>
-    <FsYaccOutputFolder>Gen/</FsYaccOutputFolder>
-    <FsLexOutputFolder>Gen/</FsLexOutputFolder>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,9 +16,9 @@
   <ItemGroup>
     <Compile Include="Helpers.fs" />
     <Compile Include="AST.fs" />
-    <Compile Include="Gen/Parser.fsi" />
-    <Compile Include="Gen/Parser.fs" />
-    <Compile Include="Gen/Lexer.fs" />
+    <Compile Include="$(FsYaccOutputFolder)Parser.fsi" />
+    <Compile Include="$(FsYaccOutputFolder)Parser.fs" />
+    <Compile Include="$(FsLexOutputFolder)Lexer.fs" />
     <Compile Include="FrontEnd.fs" />
   </ItemGroup>
 

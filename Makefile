@@ -246,13 +246,17 @@ smoke-test-phases:
 smoke-test-dotnet-cache:
 	dotnet test -c $(config) $(dotnet_props) src/Terrabuild.Tests/Terrabuild.Tests.fsproj --filter "TestCategory=integration" --logger "trx;LogFileName=integration.trx"
 
+.PHONY: smoke-test-parser-cache
+smoke-test-parser-cache:
+	bash tests/parser-cache.sh $(terrabuild)
+
 smoke-test-hash-dependencies:
 	cd tests/hash-dependencies && $(terrabuild) run plan --force --debug --local-only
 	cd tests/hash-dependencies && jq -e '[.nodes[] | select(.selected) | .target] == ["plan"] and (.nodes[] | select(.target == "plan") | .fingerprint.dependencyTargetHashes | length == 1)' terrabuild-debug.json
 	cd tests/hash-dependencies && $(terrabuild) run apply --force --debug --local-only
 	cd tests/hash-dependencies && jq -e '([.nodes[] | select(.selected) | .target] | sort) == ["apply","build","plan"] and (.nodes[] | select(.target == "plan") | .dependencies == []) and (.nodes[] | select(.target == "apply") | .dependencies | length == 2)' terrabuild-debug.json
 
-smoke-tests: smoke-test-hash-dependencies smoke-test-basic smoke-test-cluster-layers smoke-test-multirefs smoke-test-simple smoke-indirect-target smoke-test-phases smoke-test-dotnet-cache
+smoke-tests: smoke-test-parser-cache smoke-test-hash-dependencies smoke-test-basic smoke-test-cluster-layers smoke-test-multirefs smoke-test-simple smoke-indirect-target smoke-test-phases smoke-test-dotnet-cache
 
 release-prepare:
 	./.github/scripts/release.sh "$(version)" "$(dryrun)"

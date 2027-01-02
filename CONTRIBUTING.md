@@ -36,13 +36,15 @@ We develop mainly on macOS and Ubuntu, with limited support for doing developmen
 
 `Makefile` contains several targets. The most useful day-to-day targets are:
 1. `build`: build Terrabuild. This is the default target.
-2. `parser`: rebuild parser and start build.
+2. `smoke-test-parser-cache`: verify parser regeneration and cache reuse after a clean build.
 3. `test`: build and run tests.
 4. `publish`: build and publish.
 5. `self`: publish and run Terrabuild against itself (`build test dist`).
 6. `smoke-tests`: run integration scenarios under `tests/` and compare debug output snapshots.
 7. `try-docs`: run DocGen in dry-run mode and validate extension docs metadata parsing.
 8. `terrabuild`: run `build test dist` using the globally installed Terrabuild.
+
+Edit `src/Terrabuild.Lang/Lexer.fsl` and `Parser.fsy` to change the grammar. FsLexYacc generates the F# sources under the configuration-specific `obj/` directory during the build.
 
 You probably also want to install current Terrabuild distribution: `dotnet tool install --global terrabuild`
 

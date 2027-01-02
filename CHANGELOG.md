@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Generate the lexer and parser under `obj/` so builds keep their cache keys when the grammars are unchanged
 - Keep integration results separate from restored unit test reports
 - Cache TRX reports for .NET test SDK projects and restore them with `--restore`
 - Limit parallel package downloads so CI can connect to Insights during a cold build.
