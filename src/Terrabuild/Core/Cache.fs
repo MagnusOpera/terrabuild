@@ -238,19 +238,26 @@ let private acquireStagingLease stagingDir =
 let private isStagingDirectory entryDir =
     let name = IO.getFilename entryDir
     name.StartsWith(".", StringComparison.Ordinal)
-    && name.Contains(".tmp-", StringComparison.Ordinal)
+    && name.LastIndexOf(".tmp-", StringComparison.Ordinal) > 1
+
+let internal replaceDirectoryWithBackup entryDir stagingDir backupDir =
+    let hadPrevious = Directory.Exists entryDir
+    // A failed first rename leaves the original in place. Only attempt
+    // rollback after we have successfully moved that original aside.
+    if hadPrevious then Directory.Move(entryDir, backupDir)
+    try
+        Directory.Move(stagingDir, entryDir)
+    with _ ->
+        if hadPrevious && not (Directory.Exists entryDir) then Directory.Move(backupDir, entryDir)
+        reraise()
+
+    // Cleanup failure cannot undo a successful commit. Recovery retries it.
+    if hadPrevious then
+        try IO.deleteAny backupDir
+        with exn -> Log.Warning(exn, "Failed to clean up cache backup {BackupDir}", backupDir)
 
 let private replaceDirectory entryDir stagingDir =
-    let backupDir = $"{entryDir}.old-{Guid.NewGuid():N}"
-    let hadPrevious = Directory.Exists entryDir
-    try
-        if hadPrevious then Directory.Move(entryDir, backupDir)
-        Directory.Move(stagingDir, entryDir)
-        if hadPrevious then IO.deleteAny backupDir
-    with _ ->
-        if Directory.Exists entryDir then IO.deleteAny entryDir
-        if hadPrevious && Directory.Exists backupDir then Directory.Move(backupDir, entryDir)
-        reraise()
+    replaceDirectoryWithBackup entryDir stagingDir $"{entryDir}.old-{Guid.NewGuid():N}"
 
 let private recoverReplacedDirectory entryDir =
     let parent =
@@ -272,9 +279,10 @@ let private recoverReplacedDirectory entryDir =
             backups |> List.iter IO.deleteAny
         | false, [] -> ()
 
-let private publishDirectory entryDir stagingDir =
+let private publishDirectory entryDir stagingDir releaseStagingLease =
     withEntryLock entryDir (fun () ->
         recoverReplacedDirectory entryDir
+        releaseStagingLease ()
         replaceDirectory entryDir stagingDir)
 
 type private RestoreTransaction = {
@@ -516,30 +524,36 @@ let pruneCacheEntries cacheDir cutoff =
             // Publication backups belong to the original entry's lock and recovery protocol.
             if (IO.getFilename entryDir).Contains(".old-", StringComparison.Ordinal) then
                 { summary with Skipped = summary.Skipped + 1 }
-            elif File.Exists originFile |> not then
-                let staleStaging =
-                    isStagingDirectory entryDir
-                    && Directory.GetLastWriteTimeUtc(entryDir) <= cutoff
+            elif isStagingDirectory entryDir then
+                let staleStaging = Directory.GetLastWriteTimeUtc(entryDir) <= cutoff
 
                 if not staleStaging then
                     { summary with Skipped = summary.Skipped + 1 }
                 else
                     try
-                        let leaseAvailable =
-                            try
-                                use _lease = acquireStagingLease entryDir
-                                true
-                            with :? IOException ->
-                                false
-
-                        if leaseAvailable && Directory.Exists entryDir then
+                        // Origin is written before publication. The staging lease
+                        // protects preparation, then the destination lock protects
+                        // the interval between closing the lease and renaming.
+                        let name = IO.getFilename entryDir
+                        let key = name.Substring(1, name.LastIndexOf(".tmp-", StringComparison.Ordinal) - 1)
+                        let parent = Directory.GetParent(entryDir) |> nonNull
+                        let lockPath = Path.Combine(parent.FullName, $"{key}.lock")
+                        use _destination = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+                        // Close the handle before deletion on Windows.
+                        (acquireStagingLease entryDir).Dispose()
+                        if Directory.Exists entryDir then
                             Directory.Delete(entryDir, true)
                             { summary with Pruned = summary.Pruned + 1 }
                         else
                             { summary with Skipped = summary.Skipped + 1 }
-                    with exn ->
+                    with
+                    | :? IOException as exn when ExclusiveFileLock.isContentionError exn ->
+                        { summary with Skipped = summary.Skipped + 1 }
+                    | exn ->
                         Log.Warning(exn, "Failed to prune cache staging directory {EntryDir}", entryDir)
                         { summary with Skipped = summary.Skipped + 1 }
+            elif not (File.Exists originFile) then
+                { summary with Skipped = summary.Skipped + 1 }
             else
                 let lastAccessedAt = File.GetLastWriteTimeUtc(originFile)
                 if lastAccessedAt > cutoff then
@@ -734,8 +748,7 @@ type NewEntry(entryDir: string, useRemote: bool, id: string, storage: Contracts.
                 else []
 
             stagingDir |> setOrigin Origin.Local
-            releaseStagingLease ()
-            publishDirectory entryDir stagingDir
+            publishDirectory entryDir stagingDir releaseStagingLease
             files
 
         member _.Dispose() =

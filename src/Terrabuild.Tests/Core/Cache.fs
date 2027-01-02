@@ -299,6 +299,26 @@ let ``new entries publish atomically over completed entries`` () =
             |> JsonDocument.Parse
         published.RootElement.GetProperty("target").GetString() |> shouldEqual "replacement")
 
+[<TestCase(false)>]
+[<TestCase(true)>]
+let ``failed cache renames preserve the last completed entry`` (backupOccupied: bool) =
+    withTempDir (fun root ->
+        let entryDir = createLocalCacheEntry root "project-hash/build/target-hash" (summary None)
+        let previous = Path.Combine(entryDir, "logs", "summary.json")
+        let contents = File.ReadAllText(previous)
+        let backup = $"{entryDir}.old-test"
+        let stage = $"{entryDir}.tmp-test"
+        if backupOccupied then
+            Directory.CreateDirectory(backup) |> ignore
+            File.WriteAllText(Path.Combine(backup, "sentinel"), "keep")
+            Directory.CreateDirectory(stage) |> ignore
+        // An occupied backup fails the first rename. A missing stage fails the second.
+        Assert.Catch<IOException>(fun () -> Cache.replaceDirectoryWithBackup entryDir stage backup) |> ignore
+        File.ReadAllText(previous) |> should equal contents
+        if backupOccupied then
+            File.ReadAllText(Path.Combine(backup, "sentinel")) |> should equal "keep"
+        else Directory.Exists(backup) |> should equal false)
+
 [<Test>]
 let ``cache lookup recovers an entry interrupted after its previous version was moved`` () =
     withTempDir (fun root ->
@@ -700,16 +720,22 @@ let ``prune cache removes stale abandoned staging directories`` () =
         result.Pruned |> should equal 1
         Directory.Exists(staging) |> should equal false)
 
-[<Test>]
-let ``prune cache preserves staging directories with active leases`` () =
+[<TestCase(false, false)>]
+[<TestCase(true, false)>]
+[<TestCase(true, true)>]
+let ``prune cache preserves staging directories with active leases`` (hasOrigin: bool, committing: bool) =
     withTempDir (fun root ->
         let cacheRoot = Path.Combine(root, ".terrabuild", "cache")
         let staging = Path.Combine(cacheRoot, "project-hash", "build", ".target-hash.tmp-active")
         Directory.CreateDirectory(staging) |> ignore
-        let leaseFile = Path.Combine(staging, ".lease")
+        let leaseFile = if committing then Path.Combine(cacheRoot, "project-hash", "build", "target-hash.lock") else Path.Combine(staging, ".lease")
 
         do
             use _lease = new FileStream(leaseFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+            if hasOrigin then
+                let origin = Path.Combine(staging, "origin")
+                File.WriteAllText(origin, "local")
+                File.SetLastWriteTimeUtc(origin, DateTime.UtcNow.AddDays(-10.0))
             Directory.SetLastWriteTimeUtc(staging, DateTime.UtcNow.AddDays(-10.0))
 
             let result = Cache.pruneCacheEntries cacheRoot (DateTime.UtcNow.AddDays(-7.0))

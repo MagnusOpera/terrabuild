@@ -4,6 +4,9 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Preserve the last completed cache entry if a replacement cannot be moved into place.
+- Prevent cache pruning from deleting artifacts while a build is publishing them.
+
 ## [0.214.1]
 
 - Fix generated workspaces that failed to load due to an obsolete cache setting.
