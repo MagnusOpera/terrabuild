@@ -244,7 +244,7 @@ smoke-test-phases:
 	$(call run_integration_test, tests/phases, run build --project app --force --debug --parallel 2 --log --engine docker --local-only)
 
 smoke-test-dotnet-cache:
-	dotnet test -c $(config) $(dotnet_props) src/Terrabuild.Tests/Terrabuild.Tests.fsproj --filter "TestCategory=integration"
+	dotnet test -c $(config) $(dotnet_props) src/Terrabuild.Tests/Terrabuild.Tests.fsproj --filter "TestCategory=integration" --logger "trx;LogFileName=integration.trx"
 
 smoke-test-hash-dependencies:
 	cd tests/hash-dependencies && $(terrabuild) run plan --force --debug --local-only

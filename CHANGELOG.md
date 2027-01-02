@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Keep integration results separate from restored unit test reports
 - Cache TRX reports for .NET test SDK projects and restore them with `--restore`
 - Limit parallel package downloads so CI can connect to Insights during a cold build.
 - Retry transient CI credential exchange failures and identify the network failure without printing credentials.
