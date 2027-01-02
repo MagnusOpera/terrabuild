@@ -837,6 +837,22 @@ let ``summary lookup observes publication after a cached miss and replacement`` 
             cache.TryGetSummary false id |> Option.map _.Target |> shouldEqual (Some "external")))
 
 [<Test>]
+let ``pruning a completed replacement cannot resurrect its previous generation`` () =
+    withTempDir (fun root ->
+        withHomeDir root (fun () ->
+            let id = "project-hash/build/target-hash"
+            let entryDir = createLocalCacheEntry root id (summary None)
+            let backup = entryDir + ".old-interrupted"
+            Directory.Move(entryDir, backup)
+            createLocalCacheEntry root id { summary None with Target = "replacement" } |> ignore
+            File.SetLastWriteTimeUtc(Path.Combine(entryDir, "origin"), DateTime.UtcNow.AddDays(-30.0))
+            let result = Cache.pruneCacheEntries (Path.Combine(root, ".terrabuild", "cache")) (DateTime.UtcNow.AddDays(-7.0))
+            result.Pruned |> shouldEqual 1
+            let cache = Cache.Cache(FakeStorage(), None) :> Cache.ICache
+            cache.TryGetSummaryOnly false id |> shouldEqual None
+            Directory.Exists(backup) |> shouldEqual false))
+
+[<Test>]
 let ``prune preserves publication backups for entry recovery`` () =
     withTempDir (fun root ->
         let id = "project-hash/build/target-hash"

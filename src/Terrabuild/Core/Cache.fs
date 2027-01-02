@@ -562,6 +562,9 @@ let pruneCacheEntries cacheDir cutoff =
                     try
                         withEntryLock entryDir (fun () ->
                             if File.Exists originFile && File.GetLastWriteTimeUtc(originFile) <= cutoff then
+                                // A crash after installation can leave a stale backup.
+                                // Retire it first so lookup cannot undo this prune.
+                                recoverReplacedDirectory entryDir
                                 Directory.Delete(entryDir, true)
                                 true
                             else
