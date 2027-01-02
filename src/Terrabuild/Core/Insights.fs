@@ -61,6 +61,11 @@ let internal request (http: HttpClient) (origin: Uri) (method: HttpMethod) (path
                 | HttpRequestError.NameResolutionError
                 | HttpRequestError.ConnectionError
                 | HttpRequestError.ResponseEnded -> true
+                // Linux can wrap a reset in IOException with category Unknown.
+                | HttpRequestError.Unknown ->
+                    match error.GetBaseException() with
+                    | :? Sockets.SocketException as socket -> socket.SocketErrorCode = Sockets.SocketError.ConnectionReset
+                    | _ -> false
                 | HttpRequestError.ProxyTunnelError ->
                     error.StatusCode = Nullable HttpStatusCode.BadGateway ||
                     error.StatusCode = Nullable HttpStatusCode.ServiceUnavailable ||

@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Limit parallel package downloads so CI can connect to Insights during a cold build.
 - Retry transient CI credential exchange failures and identify the network failure without printing credentials.
 - Prevent overlapping builds and restores from overwriting each other’s declared outputs across processes.
 - Skip worker cache uploads when the source bytes no longer match their identifier.

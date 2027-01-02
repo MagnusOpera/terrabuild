@@ -135,10 +135,13 @@ let ``CI exchange retries a transient tunnel failure with a fresh request`` () =
         (nonNull request.Content).ReadAsStringAsync().Result |> shouldEqual "body"
         if attempts = 1 then
             raise (Net.Http.HttpRequestException(Net.Http.HttpRequestError.ProxyTunnelError, "private", null, Nullable Net.HttpStatusCode.BadGateway))
+        if attempts = 2 then
+            let reset = Net.Sockets.SocketException(int Net.Sockets.SocketError.ConnectionReset)
+            raise (Net.Http.HttpRequestException("private", IOException("stream", reset)))
         new Net.Http.HttpResponseMessage(Net.HttpStatusCode.Unauthorized)))
     let status, _, _ = Insights.request http staging Net.Http.HttpMethod.Post "/terrabuild/v2/auth/exchange" None (Some "body")
     status |> shouldEqual Net.HttpStatusCode.Unauthorized
-    attempts |> shouldEqual 2
+    attempts |> shouldEqual 3
 
 [<Test>]
 let ``Insights reports safe network categories without replaying writes or proxy denials`` () =
