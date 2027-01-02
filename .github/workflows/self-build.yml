@@ -64,7 +64,7 @@ jobs:
 
       - name: Build
         run: |
-          terrabuild run build test \
+          terrabuild run build test --restore \
             --log --debug \
             -c "Release" \
             ${{ inputs.force == 'true' && '--force' || '' }} \

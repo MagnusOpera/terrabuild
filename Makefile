@@ -119,10 +119,10 @@ website-build: website-prepare
 	cd website && pnpm build
 
 self: clean publish
-	$(PWD)/.out/dotnet/terrabuild run build test dist --configuration $(self_configuration) --engine $(self_engine) $(self_force) --retry --debug --log
+	$(PWD)/.out/dotnet/terrabuild run build test dist --configuration $(self_configuration) --engine $(self_engine) $(self_force) --restore --retry --debug --log
 
 self-ci: clean publish
-	$(PWD)/.out/dotnet/terrabuild run build test dist --configuration $(self_configuration) --engine $(self_engine) $(self_force) --retry --debug --log --local-only
+	$(PWD)/.out/dotnet/terrabuild run build test dist --configuration $(self_configuration) --engine $(self_engine) $(self_force) --restore --retry --debug --log --local-only
 
 self-logs:
 	$(PWD)/.out/dotnet/terrabuild logs build test dist --configuration $(config) --debug --log --local-only

@@ -108,6 +108,8 @@ terrabuild run test --project api_tests web_tests --restore
 
 Cached managed or workspace targets selected by the requested target names and project filters remain restoration roots. Their declared outputs, such as TRX and JUnit reports, are materialized without rerunning successful checks. Explicitly requesting several targets restores each selected cached target, even when one is also another target's dependency. Cached roots remain dependency barriers, so their build-time prerequisites are not restored merely to collect reports. External artifacts are not downloaded into the checkout.
 
+For .NET projects that directly reference `Microsoft.NET.Test.Sdk`, the default outputs include `TestResults/**/*.trx`. Enable the TRX logger in your test project to generate reports. If you override the test target’s outputs, include the report path in that list. For example, use `outputs = [ "TestResults/**/*.trx" ]` to cache only the reports.
+
 Cache misses and failures retain normal `run` semantics, including `--retry`, and `--dry-run` only previews the graph. `--restore` changes output materialization, not cache keys. File replacement uses the same transactional restoration and target locks as ordinary dependency restoration. Without this option, existing lazy restoration behavior is unchanged.
 
 ### Cached launchers and hidden outputs

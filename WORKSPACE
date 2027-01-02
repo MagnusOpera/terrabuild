@@ -18,6 +18,8 @@ locals {
     dotnet = { config: local.is_local_build ? "Debug" : "Release"
                evaluate: local.is_local_build }
 
+    dotnet_build_outputs = [ "bin/" "obj/" "**/*.binlog" ]
+
     runtimes = {
         dotnet: terrabuild.arch == "amd64" ? "linux-x64" : "linux-arm64"
     }
@@ -44,6 +46,7 @@ target build {
 }
 
 target test {
+    outputs = [ "TestResults/terrabuild.trx" ]
     phase = phase.application
     artifacts = ~managed
     depends_on = [ target.build ]

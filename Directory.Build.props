@@ -4,7 +4,7 @@
         <!-- <Deterministic>true</Deterministic> -->
         <!-- <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile> -->
         <IsPackable>false</IsPackable>
-        <VSTestLogger>trx</VSTestLogger>
+        <VSTestLogger>trx%3BLogFileName=terrabuild.trx</VSTestLogger>
         <GenerateDocumentationFile>false</GenerateDocumentationFile>
         <DebugType>embedded</DebugType>
         <Nullable>enable</Nullable>

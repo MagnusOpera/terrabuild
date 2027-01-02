@@ -8,6 +8,7 @@ target install {
 }
 
 target build {
+    outputs = local.dotnet_build_outputs
     @dotnetsdk build { }
 }
 

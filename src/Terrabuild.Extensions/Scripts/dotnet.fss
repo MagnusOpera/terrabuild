@@ -16,8 +16,7 @@ let first_project_file directory =
         | _ -> try_extensions next
   try_extensions project_extensions
 
-let project_refs_from project_file =
-  let content = Fs.readText project_file |> Option.defaultValue ""
+let project_refs_from content =
   content
   |> Xml.queryValues "//ProjectReference/@Include"
   |> Option.defaultValue []
@@ -92,15 +91,22 @@ let with_configuration configuration =
 /// <param name="outputs" example="[ &quot;bin/&quot; &quot;obj/&quot; &quot;**/*.binlog&quot; ]"></param>
 [<export([Default])>]
 let defaults (context: Protocol.ExtensionContext) =
-  let dependencies =
+  let content =
     context.Directory
     |> first_project_file
-    |> Option.map (fun project_file -> dependency_dirs context.Directory (project_refs_from project_file))
+    |> Option.bind Fs.readText
+    |> Option.defaultValue ""
+  let dependencies = dependency_dirs context.Directory (project_refs_from content)
+  let test_sdk =
+    content
+    |> Xml.queryValues "//PackageReference/@Include"
     |> Option.defaultValue []
+    |> List.exists (fun name -> String.toLower name = "microsoft.net.test.sdk")
+  let outputs = ["bin/"; "obj/"; "**/*.binlog"]
 
   { Id = None
     DependencyResolution = None
-    Outputs = ["bin/"; "obj/"; "**/*.binlog"]
+    Outputs = if test_sdk then "TestResults/**/*.trx" :: outputs else outputs
     Dependencies = dependencies }
 
 /// <summary>Runs an arbitrary `dotnet` command (action name is forwarded to `dotnet`).</summary>
