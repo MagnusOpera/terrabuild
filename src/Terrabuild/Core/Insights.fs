@@ -46,14 +46,40 @@ let internal client () =
     new HttpClient(handler, Timeout = TimeSpan.FromSeconds(90.0))
 
 let internal request (http: HttpClient) (origin: Uri) (method: HttpMethod) (path: string) (token: string option) (body: string option) =
-    use message = new HttpRequestMessage(method, Uri(origin, path))
-    token |> Option.iter (fun value -> message.Headers.Authorization <- Headers.AuthenticationHeaderValue("Bearer", value))
-    body |> Option.iter (fun value -> message.Content <- new StringContent(value, Encoding.UTF8, "application/json"))
-    use response =
+    // Exchange only issues a short-lived access token. Never replay mutations
+    // or retry a response from the API (including authentication failures).
+    let exchange = method = HttpMethod.Post && path = "/terrabuild/v2/auth/exchange"
+    let rec send retries =
+        use message = new HttpRequestMessage(method, Uri(origin, path))
+        token |> Option.iter (fun value -> message.Headers.Authorization <- Headers.AuthenticationHeaderValue("Bearer", value))
+        body |> Option.iter (fun value -> message.Content <- new StringContent(value, Encoding.UTF8, "application/json"))
         try http.Send(message)
         with
-        | :? HttpRequestException -> raiseApiError $"Could not reach Insights at {origin.Authority}."
+        | :? HttpRequestException as error ->
+            let transient =
+                match error.HttpRequestError with
+                | HttpRequestError.NameResolutionError
+                | HttpRequestError.ConnectionError
+                | HttpRequestError.ResponseEnded -> true
+                | HttpRequestError.ProxyTunnelError ->
+                    error.StatusCode = Nullable HttpStatusCode.BadGateway ||
+                    error.StatusCode = Nullable HttpStatusCode.ServiceUnavailable ||
+                    error.StatusCode = Nullable HttpStatusCode.GatewayTimeout
+                | _ -> false
+            if exchange && transient && retries < 2 then
+                Threading.Thread.Sleep(500 * (retries + 1))
+                send (retries + 1)
+            else
+                // Raw exception messages can contain request or proxy details.
+                let status = if error.StatusCode.HasValue then $" HTTP {int error.StatusCode.Value}" else ""
+                let cause =
+                    match error.GetBaseException() with
+                    | :? Sockets.SocketException as socket -> $" {socket.SocketErrorCode}"
+                    | inner when not (obj.ReferenceEquals(inner,error)) -> $" {inner.GetType().Name}"
+                    | _ -> ""
+                raiseApiError $"Could not reach Insights at {origin.Authority} ({error.HttpRequestError}{status}{cause}, attempts {retries + 1})."
         | :? OperationCanceledException -> raiseApiError "The Insights request timed out. Try again."
+    use response = send 0
     let content = response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     let json =
         match response.Content.Headers.ContentType with

@@ -121,3 +121,33 @@ let ``browser bundles and login handoffs open with native cryptography`` () =
     use otherTemporary = VaultCrypto.fromBundle (Array.zeroCreate<byte> 64)
     Assert.Throws<Errors.TerrabuildException>(fun () ->
         AccountIdentity.openHandoff staging (text "userCode") "fixture-request" otherTemporary handoff |> ignore) |> ignore
+
+type private ExchangeHandler(send) =
+    inherit Net.Http.HttpMessageHandler()
+    override _.Send(request, _) = send request
+    override _.SendAsync(request, _) = Threading.Tasks.Task.FromResult(send request)
+
+[<Test>]
+let ``CI exchange retries a transient tunnel failure with a fresh request`` () =
+    let mutable attempts = 0
+    use http = new Net.Http.HttpClient(new ExchangeHandler(fun request ->
+        attempts <- attempts + 1
+        (nonNull request.Content).ReadAsStringAsync().Result |> shouldEqual "body"
+        if attempts = 1 then
+            raise (Net.Http.HttpRequestException(Net.Http.HttpRequestError.ProxyTunnelError, "private", null, Nullable Net.HttpStatusCode.BadGateway))
+        new Net.Http.HttpResponseMessage(Net.HttpStatusCode.Unauthorized)))
+    let status, _, _ = Insights.request http staging Net.Http.HttpMethod.Post "/terrabuild/v2/auth/exchange" None (Some "body")
+    status |> shouldEqual Net.HttpStatusCode.Unauthorized
+    attempts |> shouldEqual 2
+
+[<Test>]
+let ``Insights reports safe network categories without replaying writes or proxy denials`` () =
+    for path, code in ["/terrabuild/builds", Net.HttpStatusCode.BadGateway; "/terrabuild/v2/auth/exchange", Net.HttpStatusCode.Forbidden] do
+        let mutable attempts = 0
+        use http = new Net.Http.HttpClient(new ExchangeHandler(fun _ ->
+            attempts <- attempts + 1
+            raise (Net.Http.HttpRequestException(Net.Http.HttpRequestError.ProxyTunnelError, "private", null, Nullable code))))
+        let ex = Assert.Throws<Errors.TerrabuildException>(fun () ->
+            Insights.request http staging Net.Http.HttpMethod.Post path None None |> ignore)
+        attempts |> shouldEqual 1
+        (nonNull ex).Message |> shouldEqual $"Could not reach Insights at staging.example (ProxyTunnelError HTTP {int code}, attempts 1)."
