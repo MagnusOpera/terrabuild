@@ -109,7 +109,13 @@ type EventQueue(maxConcurrency: int, ?backgroundConcurrency: int) =
             let mutable item = Unchecked.defaultof<WorkItem>
             while reader.WaitToReadAsync(cts.Token).AsTask().GetAwaiter().GetResult() do
                 while reader.TryRead(&item) do
-                    run item
+                    // A worker can dequeue concurrently with drainAndDrop.
+                    // Check after taking ownership, then account for this
+                    // item exactly once even if its handler is skipped.
+                    if item.Kind = Priority.Normal && hasError () then
+                        decrementPending item.Kind
+                    else
+                        run item
         with
         | :? OperationCanceledException -> ()
         | :? ChannelClosedException -> ()

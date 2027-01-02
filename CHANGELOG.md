@@ -4,6 +4,7 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Stop queued build actions from starting after a worker reports an error while allowing accepted background work to finish.
 - Prevent a pruned cache entry from reappearing after an interrupted replacement.
 - Preserve the last completed cache entry if a replacement cannot be moved into place.
 - Prevent cache pruning from deleting artifacts while a build is publishing them.

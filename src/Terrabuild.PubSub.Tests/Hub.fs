@@ -384,3 +384,37 @@ let background_dependency_does_not_wait_for_busy_normal_worker () =
         signal.Set(1)
         if not (restored.Wait(5000)) then failwith "background dependency starved")
     hub.WaitCompletion() |> should equal Status.Ok
+
+[<Test>]
+let ``normal workers stop claiming queued handlers after the first error`` () =
+    use queue = new EventQueue(2, backgroundConcurrency = 1) :> IEventQueue
+    use fail = new ManualResetEventSlim(false)
+    use entered = new CountdownEvent(2)
+    use background = new ManualResetEventSlim(false)
+    let mutable unexpected = 0
+
+    // Both normal slots are occupied until failure is visible. The second
+    // worker then races the failing worker's drain of the normal channel.
+    queue.Enqueue Priority.Normal (fun () ->
+        entered.Signal() |> ignore
+        fail.Wait()
+        failwith "first error")
+    queue.Enqueue Priority.Normal (fun () ->
+        entered.Signal() |> ignore
+        fail.Wait()
+        let timer = System.Diagnostics.Stopwatch.StartNew()
+        while not queue.HasError && timer.ElapsedMilliseconds < 5000L do
+            Thread.SpinWait(32))
+    try
+        entered.Wait(5000) |> should equal true
+        for _ in 1..16384 do
+            queue.Enqueue Priority.Normal (fun () -> Interlocked.Increment(&unexpected) |> ignore)
+        queue.Enqueue Priority.Background (fun () -> fail.Wait())
+        queue.Enqueue Priority.Background background.Set
+    finally
+        fail.Set()
+
+    let error = queue.WaitCompletion()
+    error.Value.SourceException.Message |> should equal "first error"
+    background.IsSet |> should equal true
+    unexpected |> should equal 0
