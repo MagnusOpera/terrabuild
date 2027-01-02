@@ -484,6 +484,7 @@ let private createBatchNodes (options: ConfigOptions.Options) (configuration: Co
                       GraphDef.Node.Dependencies = batchDependencies
                       GraphDef.Node.PhaseDependencies = batchPhaseDependencies
                       GraphDef.Node.HashOnly = Map.empty
+                      GraphDef.Node.DeclaredOutputs = Set.empty
                       GraphDef.Node.Outputs = Set.empty
                       GraphDef.Node.ClusterHash = Some batch.ClusterHash
                       GraphDef.Node.CanReuseCache = batch.Nodes |> List.forall _.CanReuseCache

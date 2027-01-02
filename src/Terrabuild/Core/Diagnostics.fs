@@ -397,7 +397,7 @@ let private projectFingerprints (options: ConfigOptions.Options) (configuration:
                         let fullPath = Path.Combine(options.Workspace, project.Directory, relativePath)
                         {
                             FileFingerprint.Path = FS.combinePath project.Directory relativePath
-                            Hash = Hash.sha256file fullPath
+                            Hash = Hash.inputHash fullPath
                         })
                     |> List.ofSeq
                 let fullPaths = files |> List.map (fun file -> Path.Combine(options.Workspace, file.Path))

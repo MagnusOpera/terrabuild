@@ -50,5 +50,7 @@ let ``Blob transfers verify digest and signed size and omit credentials`` () =
         let path = Path.Combine(root.FullName,"source")
         File.WriteAllBytes(path,bytes)
         Assert.That(WorkerCache.write client url CancellationToken.None digest path, Is.True)
+        File.WriteAllBytes(path,Array.zeroCreate bytes.Length)
+        Assert.That(WorkerCache.write client url CancellationToken.None digest path, Is.False)
         Assert.That(writes, Is.EqualTo(1))
     finally root.Delete(true)

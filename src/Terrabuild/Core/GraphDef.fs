@@ -75,6 +75,9 @@ type Node = {
     // Additional cache inputs only. Ordinary dependencies already contribute their hashes.
     [<JsonIgnore>]
     HashOnly: Map<string, string>
+    // Uncached commands still own the files they write.
+    [<JsonIgnore>]
+    DeclaredOutputs: string set
     Outputs: string set
 
     ProjectHash: string

@@ -171,6 +171,7 @@ let internal resolveWithPlatform defaultContainerPlatform (options: ConfigOption
                     HashOnly = sourceNode.HashOnly |> Map.map (fun id _ -> allNodes[id].TargetHash)
                     Operations = ops
                     Artifacts = cache
+                    DeclaredOutputs = targetConfig.Outputs
                     Outputs = targetOutput
                     ClusterHash = targetClusterHash
                     CanReuseCache = canReuseCache

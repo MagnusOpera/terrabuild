@@ -7,12 +7,22 @@ open System
 // Match StreamWriter's BOM-free UTF-8 and strict invalid-surrogate handling.
 let private utf8 = System.Text.UTF8Encoding(false, true)
 
+// Include the Git executable bit in source identities only. Other file
+// digests (including transport checksums) must remain byte-for-byte hashes.
+let private inputDigest file =
+    use stream = File.OpenRead(file)
+    let digest = SHA256.HashData(stream)
+    if not (OperatingSystem.IsWindows()) && File.GetUnixFileMode(stream.SafeFileHandle).HasFlag UnixFileMode.UserExecute then
+        SHA256.HashData(utf8.GetBytes("executable:" + Convert.ToHexStringLower(digest)))
+    else digest
+
+let inputHash file = inputDigest file |> Convert.ToHexString
+
 let sha256files files =
     // Hash the ordered concatenation of file digests, not the file contents.
     use aggregate = IncrementalHash.CreateHash(HashAlgorithmName.SHA256)
     for file in files do
-        use stream = File.OpenRead(file)
-        aggregate.AppendData(SHA256.HashData(stream))
+        aggregate.AppendData(inputDigest file)
     aggregate.GetHashAndReset() |> Convert.ToHexString
 
 let sha256 (s: string) =

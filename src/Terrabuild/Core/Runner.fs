@@ -670,6 +670,11 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                     finish())
             | _ -> finish())
 
+    let lockOutputs (nodes: seq<GraphDef.Node>) =
+        nodes
+        |> Seq.map (fun node -> node.ProjectDir, Set.union node.DeclaredOutputs node.Outputs)
+        |> TargetLock.acquireOutputsAt (Cache.createTerrabuildProfile()) (Path.GetFullPath options.Workspace)
+
     let rec restoreNode (node: GraphDef.Node) =
         let cacheEntryId = GraphDef.buildCacheKey node
         let restoredSummary =
@@ -679,6 +684,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
                 | GraphDef.ArtifactMode.Managed when node.Outputs <> Set.empty -> node.Locks
                 | _ -> Set.empty
             use _targetLocks = acquireTargetLocks node.Id [ node.Id ] restoreLocks
+            use _outputs = lockOutputs [node]
             restoreOutputs node
 
         match restoredSummary with
@@ -699,6 +705,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
 
     and execNode (node: GraphDef.Node) =
         use _targetLocks = acquireTargetLocks node.Id [ node.Id ] node.Locks
+        use _outputs = lockOutputs [node]
         DiagnosticsTelemetry.recordTask node.Id "execution-started"
         let startedAt = DateTime.UtcNow
         Log.Debug("{NodeId}: executing Node", node.Id)
@@ -760,6 +767,7 @@ let run (options: ConfigOptions.Options) (cache: Cache.ICache) (api: Contracts.I
         let members = graph.Batches[batchId]
         let progressIds = if flattenBatchProgress then members else Set [ batchNode.Id ]
         use _targetLocks = acquireTargetLocks batchNode.Id progressIds batchNode.Locks
+        use _outputs = lockOutputs (members |> Seq.map (fun id -> graph.Nodes[id]))
         DiagnosticsTelemetry.recordTask batchNode.Id "batch-started"
         let startedAt = DateTime.UtcNow
         Log.Debug("{NodeId}: executing batch", batchNode.Id)

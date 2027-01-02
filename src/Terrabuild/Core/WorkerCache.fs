@@ -51,9 +51,13 @@ let tryRead digest size path =
 let write (http: HttpClient) (url: string) token (digest: string) path =
     use request = new HttpRequestMessage(HttpMethod.Put, url + digest)
     use input = File.OpenRead(path)
-    request.Content <- new StreamContent(input)
-    use response = http.Send(request, HttpCompletionOption.ResponseHeadersRead, token)
-    response.IsSuccessStatusCode
+    // Send from the validated handle even if the source path is replaced.
+    if Convert.ToHexStringLower(SHA256.HashData(input)) <> digest then false
+    else
+        input.Position <- 0L
+        request.Content <- new StreamContent(input)
+        use response = http.Send(request, HttpCompletionOption.ResponseHeadersRead, token)
+        response.IsSuccessStatusCode
 
 let populate digest path =
     attempt (fun http url token -> write http url token digest path) |> ignore

@@ -15,7 +15,7 @@ let internal isContentionError (exn: IOException) =
     | 11 | 13 | 32 | 33 | 35 -> true
     | _ -> false
 
-let acquire description path =
+let acquireWithShare share description path =
     let timer = Stopwatch.StartNew()
     let mutable waiting = false
     let mutable nextWarning = TimeSpan.FromSeconds(30.)
@@ -23,7 +23,7 @@ let acquire description path =
 
     while stream.IsNone do
         try
-            stream <- Some(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            stream <- Some(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, share))
         with
         | :? IOException as exn when isContentionError exn ->
             if not waiting then
@@ -35,3 +35,5 @@ let acquire description path =
             Thread.Sleep(25)
 
     stream.Value
+
+let acquire description path = acquireWithShare FileShare.None description path

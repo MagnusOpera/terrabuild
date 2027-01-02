@@ -977,6 +977,7 @@ target build {
         node.Operations.Length |> should equal 1
         node.Operations.Head.MetaCommand |> should equal "@shell echo"
         node.Artifacts |> should equal ArtifactMode.None
+        node.DeclaredOutputs |> shouldEqual (Set.singleton "dist/")
         node.Outputs |> should equal Set.empty<string>
         node.ClusterHash |> shouldEqual None)
 
@@ -1999,6 +2000,7 @@ let ``Action evaluation fails closed when dependencies cannot be fulfilled`` () 
               Dependencies = Set [ dependency ]
               PhaseDependencies = Set.empty
               HashOnly = Map.empty
+              DeclaredOutputs = Set.empty
               Outputs = Set.empty
               ProjectHash = $"project-{id}"
               TargetHash = $"target-{id}"

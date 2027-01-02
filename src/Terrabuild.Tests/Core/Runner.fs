@@ -19,6 +19,7 @@ let private buildNode id projectDir target action operations =
       GraphDef.Node.Dependencies = Set.empty
       GraphDef.Node.PhaseDependencies = Set.empty
       GraphDef.Node.HashOnly = Map.empty
+      GraphDef.Node.DeclaredOutputs = Set.empty
       GraphDef.Node.Outputs = Set.empty
       GraphDef.Node.ProjectHash = $"project-{id}"
       GraphDef.Node.TargetHash = $"target-{id}"
@@ -134,6 +135,23 @@ let private withTempWorkspace action =
         Environment.CurrentDirectory <- oldCurrentDir
         if Directory.Exists(root) then
             Directory.Delete(root, true)
+
+[<Test>]
+let ``output leases exclude nested writes while allowing siblings`` () =
+    withTempWorkspace (fun root ->
+        let profile = Path.Combine(root, "profile")
+        let acquire pattern = TargetLock.acquireOutputsAt profile root ["app", Set.singleton pattern]
+        use first = acquire "out/**"
+        use sibling = acquire "other/**"
+        use started = new Threading.ManualResetEventSlim(false)
+        let nested = Threading.Tasks.Task.Run(fun () ->
+            started.Set()
+            use _child = acquire "out/sub/**"
+            ())
+        started.Wait(TimeSpan.FromSeconds(5.)) |> should equal true
+        nested.Wait(200) |> should equal false
+        first.Dispose()
+        nested.Wait(TimeSpan.FromSeconds(5.)) |> should equal true)
 
 [<Test>]
 let ``named target locks serialize competing leases and survive release`` () =

@@ -4,6 +4,9 @@ All notable changes to Terrabuild are documented in this file.
 
 ## [Unreleased]
 
+- Prevent overlapping builds and restores from overwriting each other’s declared outputs across processes.
+- Skip worker cache uploads when the source bytes no longer match their identifier.
+- Rebuild when a source file gains or loses its executable bit.
 - Stop queued build actions from starting after a worker reports an error while allowing accepted background work to finish.
 - Prevent a pruned cache entry from reappearing after an interrupted replacement.
 - Preserve the last completed cache entry if a replacement cannot be moved into place.

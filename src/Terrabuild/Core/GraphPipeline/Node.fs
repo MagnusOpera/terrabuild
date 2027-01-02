@@ -137,6 +137,7 @@ let build (options: ConfigOptions.Options) (configuration: Configuration.Workspa
                   Node.Dependencies = children
                   Node.PhaseDependencies = Set.empty
                   Node.HashOnly = ids (hashInputs - strong) |> Seq.map (fun id -> id, allNodes[id].TargetHash) |> Map.ofSeq
+                  Node.DeclaredOutputs = targetConfig.Outputs
                   Node.Outputs = targetOutput
 
                   Node.ClusterHash = None

@@ -71,3 +71,21 @@ let ``file hashes preserve ordered legacy aggregation`` () =
             sha256files ordered |> should equal (legacy ordered)
     finally
         System.IO.Directory.Delete(root, true)
+
+[<Test>]
+let ``changing only the executable bit invalidates source inputs``() =
+    if not (System.OperatingSystem.IsWindows()) then
+        let path = System.IO.Path.GetTempFileName()
+        try
+            let original = sha256files [path]
+            let contents = sha256file path
+            inputHash path |> should equal contents
+            let mode = System.IO.File.GetUnixFileMode(path)
+            System.IO.File.SetUnixFileMode(path, mode ||| System.IO.UnixFileMode.UserExecute)
+            sha256files [path] |> should not' (equal original)
+            inputHash path |> should not' (equal contents)
+            sha256file path |> should equal contents
+            System.IO.File.SetUnixFileMode(path, mode)
+            sha256files [path] |> should equal original
+        finally
+            System.IO.File.Delete(path)

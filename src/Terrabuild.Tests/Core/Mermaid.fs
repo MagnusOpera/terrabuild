@@ -15,6 +15,7 @@ let private node id phase =
       Node.Dependencies = Set.empty
       Node.PhaseDependencies = Set.empty
       Node.HashOnly = Map.empty
+      Node.DeclaredOutputs = Set.empty
       Node.Outputs = Set.empty
       Node.ProjectHash = id
       Node.TargetHash = id

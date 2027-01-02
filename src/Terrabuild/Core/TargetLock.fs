@@ -52,3 +52,29 @@ let internal clearAt profileDir =
 
 let clear () =
     clearAt (Cache.createTerrabuildProfile())
+
+// Match the Blood scheduler's literal output prefixes. An ancestor needs
+// shared access unless it is itself a root of this job (or batch).
+let internal acquireOutputsAt profileDir (workspace: string) (outputs: seq<string * Set<string>>) =
+    let paths = Collections.Generic.SortedDictionary<string,bool>(StringComparer.Ordinal)
+    for project, patterns in outputs do
+        for pattern in patterns do
+            let mutable current = Path.GetFullPath(project, workspace)
+            for part in pattern.Split('/') |> Seq.takeWhile (fun part -> part.IndexOfAny([|'*'; '?'; '['; '{'|]) < 0) do
+                if part <> "" then current <- Path.GetFullPath(part, current)
+            paths[current] <- true
+            while current <> workspace && not (isNull (Path.GetDirectoryName current)) do
+                current <- Path.GetDirectoryName current |> nonNull
+                if not (paths.ContainsKey current) then paths[current] <- false
+    let mutable leases: FileStream list = []
+    try
+        let dir = FS.combinePath profileDir "locks/outputs"
+        if paths.Count > 0 then IO.createDirectory dir
+        for KeyValue(path, exclusive) in paths do
+            let share = if exclusive then FileShare.None else FileShare.ReadWrite
+            let file = FS.combinePath dir (Hash.sha256 path)
+            leases <- ExclusiveFileLock.acquireWithShare share $"output '{path}'" file :: leases
+        new Lease(leases) :> IDisposable
+    with _ ->
+        leases |> List.iter _.Dispose()
+        reraise()

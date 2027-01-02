@@ -90,6 +90,7 @@ let private buildGraphNode id projectName projectDir target =
       GraphDef.Node.Dependencies = Set.empty
       GraphDef.Node.PhaseDependencies = Set.empty
       GraphDef.Node.HashOnly = Map.empty
+      GraphDef.Node.DeclaredOutputs = Set.empty
       GraphDef.Node.Outputs = Set.empty
       GraphDef.Node.ProjectHash = $"project-{id}"
       GraphDef.Node.TargetHash = $"target-{id}"
